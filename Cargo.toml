@@ -1,0 +1,47 @@
+[package]
+name = "ghostshare"
+version = "0.1.0"
+edition = "2021"
+authors = ["Love Nelson Söderman <ghostysrc@users.noreply.github.com>"]
+description = "Ultra-fast, zero-cloud, end-to-end encrypted P2P file transfer CLI and embedded web dropzone"
+license = "MIT"
+repository = "https://github.com/ghostysrc/ghostshare-v2"
+readme = "README.md"
+keywords = ["p2p", "file-transfer", "encryption", "cli", "blake3"]
+categories = ["command-line-utilities", "network-programming", "cryptography"]
+
+[[bin]]
+name = "ghostshare"
+path = "src/main.rs"
+
+[dependencies]
+anyhow = "1.0"
+axum = { version = "0.7", features = ["ws"] }
+base64 = "0.22"
+blake3 = "1.5"
+bytes = "1.7"
+chacha20poly1305 = "0.10"
+clap = { version = "4.5", features = ["derive"] }
+futures-util = "0.3"
+hex = "0.4"
+indicatif = "0.17"
+local-ip-address = "0.6"
+qrcode = "0.14"
+rand = "0.8"
+rust-embed = "8.5"
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+sysinfo = "0.31"
+tar = "0.4"
+thiserror = "1.0"
+tokio = { version = "1.40", features = ["full"] }
+tokio-util = { version = "0.7", features = ["io"] }
+tower-http = { version = "0.6", features = ["cors"] }
+x25519-dalek = { version = "2.0", features = ["static_secrets"] }
+zstd = "0.13"
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 1
+strip = true

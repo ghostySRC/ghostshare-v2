@@ -1,0 +1,250 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>ghostshare // zero-cloud p2p</title>
+  <style>
+    :root {
+      --bg: #0a0a0a;
+      --surface: #111111;
+      --border: #242424;
+      --text: #ededed;
+      --muted: #888888;
+      --accent: #ffffff;
+      --bar-bg: #1c1c1c;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+      font-size: 13px;
+      line-height: 1.5;
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+    }
+    .container {
+      width: 100%;
+      max-width: 620px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      padding: 28px;
+    }
+    .header {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      border-bottom: 1px solid var(--border);
+      padding-bottom: 14px;
+      margin-bottom: 20px;
+    }
+    .brand {
+      font-size: 15px;
+      font-weight: 600;
+      letter-spacing: -0.02em;
+      color: var(--accent);
+    }
+    .badge {
+      font-size: 11px;
+      color: var(--muted);
+      border: 1px solid var(--border);
+      padding: 2px 8px;
+    }
+    .meta-grid {
+      display: grid;
+      grid-template-columns: 110px 1fr;
+      gap: 8px 16px;
+      margin-bottom: 22px;
+      font-size: 12px;
+    }
+    .meta-label { color: var(--muted); }
+    .meta-val {
+      color: var(--text);
+      word-break: break-all;
+    }
+    .progress-wrap {
+      margin-bottom: 22px;
+    }
+    .progress-stats {
+      display: flex;
+      justify-content: space-between;
+      font-size: 12px;
+      color: var(--muted);
+      margin-bottom: 8px;
+    }
+    .progress-stats strong {
+      color: var(--accent);
+      font-weight: 500;
+    }
+    .bar-track {
+      width: 100%;
+      height: 6px;
+      background: var(--bar-bg);
+      overflow: hidden;
+    }
+    .bar-fill {
+      height: 100%;
+      width: 0%;
+      background: var(--accent);
+      transition: width 0.15s linear;
+    }
+    .actions {
+      display: flex;
+      gap: 12px;
+      margin-bottom: 22px;
+    }
+    .btn {
+      flex: 1;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      padding: 10px 16px;
+      background: var(--accent);
+      color: var(--bg);
+      text-decoration: none;
+      font-family: inherit;
+      font-size: 12px;
+      font-weight: 600;
+      border: 1px solid var(--accent);
+      cursor: pointer;
+    }
+    .btn:hover { opacity: 0.9; }
+    .btn-secondary {
+      background: transparent;
+      color: var(--text);
+      border: 1px solid var(--border);
+    }
+    .btn-secondary:hover { border-color: var(--muted); }
+    .qr-section {
+      display: flex;
+      align-items: center;
+      gap: 20px;
+      border-top: 1px solid var(--border);
+      padding-top: 20px;
+    }
+    .qr-box {
+      width: 112px;
+      height: 112px;
+      background: #ffffff;
+      padding: 6px;
+      flex-shrink: 0;
+    }
+    .qr-box svg {
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+    .qr-info {
+      font-size: 12px;
+      color: var(--muted);
+    }
+    .qr-info code {
+      display: block;
+      margin-top: 6px;
+      color: var(--text);
+      word-break: break-all;
+    }
+  </style>
+</head>
+<body>
+  <main class="container">
+    <div class="header">
+      <div class="brand">ghostshare</div>
+      <div class="badge">X25519 + ChaCha20-Poly1305</div>
+    </div>
+
+    <div class="meta-grid">
+      <div class="meta-label">payload</div>
+      <div class="meta-val" id="file-name">loading...</div>
+      <div class="meta-label">size</div>
+      <div class="meta-val" id="file-size">-</div>
+      <div class="meta-label">blake3</div>
+      <div class="meta-val" id="file-hash">-</div>
+      <div class="meta-label">session</div>
+      <div class="meta-val" id="transfer-id">-</div>
+    </div>
+
+    <div class="progress-wrap">
+      <div class="progress-stats">
+        <span><strong id="speed">0.00 MB/s</strong></span>
+        <span id="eta">ETA --</span>
+        <span id="pct">0%</span>
+      </div>
+      <div class="bar-track">
+        <div class="bar-fill" id="bar-fill"></div>
+      </div>
+    </div>
+
+    <div class="actions">
+      <a class="btn" id="download-btn" href="/api/download">download payload</a>
+      <button class="btn btn-secondary" id="copy-cli-btn" type="button">copy cli command</button>
+    </div>
+
+    <div class="qr-section">
+      <div class="qr-box" id="qr-box"></div>
+      <div class="qr-info">
+        Scan to open dropzone on iPhone or another device on the same network.
+        <code id="share-url"></code>
+      </div>
+    </div>
+  </main>
+
+  <script>
+    function fmtBytes(bytes) {
+      if (bytes === 0) return "0 B";
+      const units = ["B", "KB", "MB", "GB", "TB"];
+      const i = Math.floor(Math.log(bytes) / Math.log(1024));
+      return (bytes / Math.pow(1024, i)).toFixed(2) + " " + units[i];
+    }
+
+    function fmtEta(secs) {
+      if (!isFinite(secs) || secs < 0) return "ETA --";
+      if (secs < 60) return "ETA " + Math.ceil(secs) + "s";
+      const m = Math.floor(secs / 60);
+      const s = Math.ceil(secs % 60);
+      return "ETA " + m + "m " + s + "s";
+    }
+
+    async function init() {
+      const shareUrl = window.location.href;
+      document.getElementById("share-url").textContent = shareUrl;
+
+      const infoRes = await fetch("/api/info");
+      const info = await infoRes.json();
+
+      document.getElementById("file-name").textContent = info.is_dir ? info.name + ".tar" + (info.compressed ? ".zst" : "") : info.name;
+      document.getElementById("file-size").textContent = fmtBytes(info.total_size);
+      document.getElementById("file-hash").textContent = info.blake3_hex || "(streaming archive)";
+      document.getElementById("transfer-id").textContent = info.transfer_id;
+
+      const qrRes = await fetch("/api/qr");
+      document.getElementById("qr-box").innerHTML = await qrRes.text();
+
+      document.getElementById("copy-cli-btn").addEventListener("click", async () => {
+        const cmd = "ghostshare receive " + shareUrl;
+        await navigator.clipboard.writeText(cmd);
+        const btn = document.getElementById("copy-cli-btn");
+        btn.textContent = "copied";
+        setTimeout(() => { btn.textContent = "copy cli command"; }, 1500);
+      });
+
+      const proto = window.location.protocol === "https:" ? "wss:" : "ws:";
+      const ws = new WebSocket(proto + "//" + window.location.host + "/ws");
+      ws.onmessage = (ev) => {
+        const msg = JSON.parse(ev.data);
+        const pct = msg.total_bytes > 0 ? Math.min(100, (msg.bytes_transferred / msg.total_bytes) * 100) : (msg.completed ? 100 : 0);
+        document.getElementById("bar-fill").style.width = pct.toFixed(1) + "%";
+        document.getElementById("pct").textContent = pct.toFixed(1) + "%";
+        document.getElementById("speed").textContent = msg.mbps.toFixed(2) + " MB/s";
+        document.getElementById("eta").textContent = msg.completed ? "DONE" : fmtEta(msg.eta_secs);
+      };
+    }
+
+    init().catch(console.error);
+  </script>
+</body>
+</html>
