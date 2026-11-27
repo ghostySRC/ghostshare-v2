@@ -2,6 +2,19 @@
 
 All notable changes to this project will be documented in this file.
 
+## [v0.2.0] - 2026-11-27
+
+### Added
+- Phone-to-PC web upload dropzone (`ghostshare receive --web`) with streaming disk writes and live progress.
+- Multi-file quick-send (`ghostshare send <PATHS...>`), `--once` auto-exit, `--pin <PIN>` protection, and `--text` snippet sharing with one-tap copy.
+- Windows `ghostshare setup` and `install.ps1` with automatic Explorer **Send to → Ghostshare** shortcut, custom `ghost.ico` icon, and Private-network firewall rule setup.
+- Animated ghost terminal UI with ASCII logo, Windows VT processing support, and live in-place transfer stats.
+- Redesigned, customizable web dropzone (`Graphite`, `Light`, `OLED`, `Paper` themes, custom accent colors, compact mode, QR toggle).
+
+### Fixed
+- Single-file HTTP download progress, `MB/s` speed, and remaining-bytes WebSocket telemetry.
+- Removed personal name from package metadata, license, and README.
+
 ## [v0.1.0] - 2026-11-26
 
 ### Added

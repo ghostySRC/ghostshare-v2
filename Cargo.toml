@@ -1,6 +1,6 @@
 [package]
 name = "ghostshare"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2021"
 authors = ["ghostysrc <ghostysrc@users.noreply.github.com>"]
 description = "Ultra-fast, zero-cloud, end-to-end encrypted P2P file transfer CLI and embedded web dropzone"
