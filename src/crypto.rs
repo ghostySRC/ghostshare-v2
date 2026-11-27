@@ -220,4 +220,23 @@ mod tests {
         assert_eq!(code.len(), 9);
         assert_eq!(code.as_bytes()[4], b'-');
     }
+
+    #[test]
+    fn test_pubkey_fingerprint_detects_mitm_key() {
+        let legitimate = EphemeralKeypair::generate();
+        let attacker = EphemeralKeypair::generate();
+        let fp_legit = pubkey_fingerprint(&legitimate.public_hex());
+        let fp_attacker = pubkey_fingerprint(&attacker.public_hex());
+        assert_eq!(fp_legit.len(), 16);
+        assert_ne!(fp_legit, fp_attacker);
+    }
+
+    #[test]
+    fn test_kdf_binds_transfer_id() {
+        let sender = EphemeralKeypair::generate();
+        let receiver = EphemeralKeypair::generate();
+        let key_a = sender.derive_session_key(&receiver.public_bytes(), "code-aaaa");
+        let key_b = sender.derive_session_key(&receiver.public_bytes(), "code-bbbb");
+        assert_ne!(key_a, key_b);
+    }
 }

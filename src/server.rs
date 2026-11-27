@@ -15,6 +15,7 @@ use qrcode::{render::svg, QrCode};
 use rust_embed::RustEmbed;
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
@@ -31,6 +32,7 @@ pub struct ServerState {
     pub share_url: String,
     pub progress: Arc<TransferProgress>,
     pub pin: Option<String>,
+    pub failed_pins: Arc<AtomicU32>,
     pub text_preview: Option<String>,
     pub shutdown: Option<Arc<tokio::sync::Notify>>,
 }
@@ -50,6 +52,7 @@ pub struct PinQuery {
 
 #[derive(Clone)]
 pub struct UploadServerState {
+    pub transfer_id: String,
     pub output_dir: PathBuf,
     pub share_url: String,
     pub progress: Arc<TransferProgress>,
@@ -58,6 +61,7 @@ pub struct UploadServerState {
 #[derive(Deserialize)]
 pub struct UploadQuery {
     pub name: Option<String>,
+    pub code: Option<String>,
 }
 
 #[derive(Serialize)]
@@ -110,16 +114,41 @@ async fn serve_upload_qr(State(state): State<UploadServerState>) -> impl IntoRes
 }
 
 fn sanitize_upload_name(raw: Option<&str>) -> String {
-    let candidate = raw
-        .and_then(|s| Path::new(s).file_name())
-        .and_then(|n| n.to_str())
-        .unwrap_or("upload.bin")
-        .trim();
-    if candidate.is_empty() || candidate == "." || candidate == ".." {
+    let raw_str = raw.unwrap_or("upload.bin");
+    let last_segment = raw_str.rsplit(['/', '\\']).next().unwrap_or("upload.bin");
+    let cleaned: String = last_segment
+        .chars()
+        .filter(|c| !c.is_control() && *c != '/' && *c != '\\' && *c != '"')
+        .collect();
+    let trimmed = cleaned.trim();
+    if trimmed.is_empty() || trimmed == "." || trimmed == ".." {
         "upload.bin".to_string()
     } else {
-        candidate.to_string()
+        trimmed.to_string()
     }
+}
+
+fn sanitize_header_filename(name: &str) -> String {
+    let cleaned: String = name
+        .chars()
+        .filter(|c| !c.is_control() && *c != '"' && *c != '\\' && *c != '/')
+        .collect();
+    if cleaned.is_empty() {
+        "download.bin".to_string()
+    } else {
+        cleaned
+    }
+}
+
+fn constant_time_eq(a: &[u8], b: &[u8]) -> bool {
+    if a.len() != b.len() {
+        return false;
+    }
+    let mut diff = 0u8;
+    for (&x, &y) in a.iter().zip(b.iter()) {
+        diff |= x ^ y;
+    }
+    diff == 0
 }
 
 fn unique_dest_path(dir: &Path, filename: &str) -> PathBuf {
@@ -152,6 +181,11 @@ async fn handle_upload(
     headers: axum::http::HeaderMap,
     body: Body,
 ) -> impl IntoResponse {
+    let provided_code = query.code.as_deref().unwrap_or("");
+    if !constant_time_eq(provided_code.as_bytes(), state.transfer_id.as_bytes()) {
+        return (StatusCode::UNAUTHORIZED, "invalid or missing session code").into_response();
+    }
+
     let filename = sanitize_upload_name(query.name.as_deref());
     if let Err(e) = tokio::fs::create_dir_all(&state.output_dir).await {
         return (
@@ -248,14 +282,26 @@ async fn serve_qr(State(state): State<ServerState>) -> impl IntoResponse {
     )
 }
 
+const MAX_PIN_ATTEMPTS: u32 = 5;
+
 async fn serve_download(
     State(state): State<ServerState>,
     axum::extract::Query(query): axum::extract::Query<PinQuery>,
 ) -> Response {
     if let Some(ref expected) = state.pin {
-        if query.pin.as_deref() != Some(expected.as_str()) {
+        if state.failed_pins.load(Ordering::Relaxed) >= MAX_PIN_ATTEMPTS {
+            return (
+                StatusCode::TOO_MANY_REQUESTS,
+                "PIN locked after too many failed attempts",
+            )
+                .into_response();
+        }
+        let provided = query.pin.as_deref().unwrap_or("");
+        if !constant_time_eq(provided.as_bytes(), expected.as_bytes()) {
+            state.failed_pins.fetch_add(1, Ordering::Relaxed);
             return (StatusCode::UNAUTHORIZED, "invalid or missing PIN").into_response();
         }
+        state.failed_pins.store(0, Ordering::Relaxed);
     }
 
     state
@@ -331,7 +377,10 @@ async fn serve_download(
             .header(header::CONTENT_TYPE, "application/octet-stream")
             .header(
                 header::CONTENT_DISPOSITION,
-                format!("attachment; filename=\"{filename}\""),
+                format!(
+                    "attachment; filename=\"{}\"",
+                    sanitize_header_filename(&filename)
+                ),
             )
             .body(body)
             .unwrap_or_else(|_| StatusCode::INTERNAL_SERVER_ERROR.into_response());
@@ -362,7 +411,10 @@ async fn serve_download(
                 .header(header::CONTENT_TYPE, "application/octet-stream")
                 .header(
                     header::CONTENT_DISPOSITION,
-                    format!("attachment; filename=\"{}\"", state.manifest.name),
+                    format!(
+                        "attachment; filename=\"{}\"",
+                        sanitize_header_filename(&state.manifest.name)
+                    ),
                 )
                 .header(
                     header::CONTENT_LENGTH,
@@ -544,4 +596,124 @@ pub async fn fetch_manifest_http(host: &str, port: u16) -> anyhow::Result<Transf
         .ok_or_else(|| anyhow::anyhow!("malformed HTTP response from {addr}"))?;
     let manifest: TransferManifest = serde_json::from_str(body)?;
     Ok(manifest)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use tokio::io::AsyncWriteExt;
+
+    async fn send_raw_http(port: u16, req: &str) -> String {
+        let mut stream = tokio::net::TcpStream::connect(("127.0.0.1", port))
+            .await
+            .unwrap();
+        stream.write_all(req.as_bytes()).await.unwrap();
+        let mut raw = Vec::new();
+        stream.read_to_end(&mut raw).await.unwrap();
+        String::from_utf8_lossy(&raw).to_string()
+    }
+
+    #[test]
+    fn test_sanitize_upload_name_blocks_traversal_and_control_chars() {
+        assert_eq!(sanitize_upload_name(Some("../../etc/passwd")), "passwd");
+        assert_eq!(
+            sanitize_upload_name(Some(r"..\..\Windows\System32\cmd.exe")),
+            "cmd.exe"
+        );
+        assert_eq!(sanitize_upload_name(Some("..")), "upload.bin");
+        assert_eq!(sanitize_upload_name(Some(".")), "upload.bin");
+        assert_eq!(sanitize_upload_name(Some("\0\r\n")), "upload.bin");
+        assert_eq!(
+            sanitize_header_filename("evil\"\r\nX-Injected: 1.txt"),
+            "evilX-Injected: 1.txt"
+        );
+    }
+
+    #[tokio::test]
+    async fn test_pin_auth_and_lockout() {
+        let tmp = std::env::temp_dir().join(format!("ghostshare_pin_{}", rand::random::<u32>()));
+        std::fs::write(&tmp, b"secret payload").unwrap();
+
+        let state = ServerState {
+            manifest: TransferManifest {
+                transfer_id: "test-1234".to_string(),
+                name: "secret.txt".to_string(),
+                is_dir: false,
+                total_size: 14,
+                chunk_size: 1024,
+                total_chunks: 1,
+                blake3_hex: String::new(),
+                compressed: false,
+                sender_pubkey_hex: "00".repeat(32),
+                tcp_port: 0,
+                streams: 1,
+            },
+            source: tmp.clone(),
+            share_url: "http://127.0.0.1:0/test-1234".to_string(),
+            progress: Arc::new(TransferProgress::new(14)),
+            pin: Some("9482".to_string()),
+            failed_pins: Arc::new(AtomicU32::new(0)),
+            text_preview: None,
+            shutdown: None,
+        };
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let server_task = tokio::spawn(async move {
+            let _ = axum::serve(listener, build_router(state)).await;
+        });
+
+        // Wrong PIN 5 times -> 401, 6th attempt -> 429 lockout even with correct PIN
+        for _ in 0..5 {
+            let resp = send_raw_http(
+                port,
+                &format!("GET /api/download?pin=0000 HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nConnection: close\r\n\r\n"),
+            )
+            .await;
+            assert!(resp.starts_with("HTTP/1.1 401"));
+        }
+
+        let locked = send_raw_http(
+            port,
+            &format!("GET /api/download?pin=9482 HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nConnection: close\r\n\r\n"),
+        )
+        .await;
+        assert!(locked.starts_with("HTTP/1.1 429"));
+
+        server_task.abort();
+        let _ = std::fs::remove_file(&tmp);
+    }
+
+    #[tokio::test]
+    async fn test_upload_requires_valid_session_code() {
+        let tmp = std::env::temp_dir().join(format!("ghostshare_up_{}", rand::random::<u32>()));
+        let state = UploadServerState {
+            transfer_id: "good-code".to_string(),
+            output_dir: tmp.clone(),
+            share_url: "http://127.0.0.1:0/good-code".to_string(),
+            progress: Arc::new(TransferProgress::new(0)),
+        };
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let server_task = tokio::spawn(async move {
+            let _ = axum::serve(listener, build_upload_router(state)).await;
+        });
+
+        let unauth = send_raw_http(
+            port,
+            &format!("POST /api/upload?name=evil.txt&code=wrong-code HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nContent-Length: 3\r\nConnection: close\r\n\r\nbad"),
+        )
+        .await;
+        assert!(unauth.starts_with("HTTP/1.1 401"));
+
+        let ok = send_raw_http(
+            port,
+            &format!("POST /api/upload?name=photo.jpg&code=good-code HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nContent-Length: 5\r\nConnection: close\r\n\r\nhello"),
+        )
+        .await;
+        assert!(ok.starts_with("HTTP/1.1 200"));
+        assert_eq!(std::fs::read(tmp.join("photo.jpg")).unwrap(), b"hello");
+
+        server_task.abort();
+        let _ = std::fs::remove_dir_all(&tmp);
+    }
 }

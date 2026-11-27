@@ -585,6 +585,10 @@ async fn receive_worker_stream(
         stream.flush().await?;
 
         let enc_len = stream.read_u32_le().await? as usize;
+        let max_frame = manifest.chunk_size.saturating_add(4096);
+        if enc_len > max_frame {
+            bail!("encrypted chunk frame too large: {enc_len} > {max_frame}");
+        }
         let mut enc_buf = vec![0u8; enc_len];
         stream.read_exact(&mut enc_buf).await?;
 
@@ -708,6 +712,10 @@ async fn receive_directory(
     loop {
         let chunk_idx = stream.read_u64_le().await?;
         let enc_len = stream.read_u32_le().await? as usize;
+        let max_frame = DEFAULT_CHUNK_SIZE.saturating_add(4096);
+        if enc_len > max_frame {
+            bail!("encrypted directory frame too large: {enc_len} > {max_frame}");
+        }
 
         if chunk_idx == u64::MAX && enc_len == 0 {
             let mut expected_root = [0u8; 32];
@@ -909,6 +917,51 @@ mod tests {
         );
 
         server_task.abort();
+        let _ = fs::remove_dir_all(&tmp);
+    }
+
+    #[tokio::test]
+    async fn test_oversized_frame_rejected_without_oom() {
+        let tmp = std::env::temp_dir().join(format!("ghostshare_oom_{}", rand::random::<u32>()));
+        fs::create_dir_all(&tmp).unwrap();
+
+        let keypair = EphemeralKeypair::generate();
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let port = listener.local_addr().unwrap().port();
+
+        // Malicious sender sends status=0 followed by chunk_idx=0 and enc_len=u32::MAX (4 GiB)
+        let malicious_sender = tokio::spawn(async move {
+            let (mut stream, _) = listener.accept().await.unwrap();
+            let mut hdr = [0u8; 4 + 1 + 4 + 32 + 2];
+            stream.read_exact(&mut hdr).await.unwrap();
+            let code_len = u16::from_le_bytes([hdr[41], hdr[42]]) as usize;
+            let mut code = vec![0u8; code_len];
+            stream.read_exact(&mut code).await.unwrap();
+            stream.write_u8(0).await.unwrap();
+            let _ = stream.read_u64_le().await;
+            stream.write_u32_le(u32::MAX).await.unwrap();
+            stream.flush().await.unwrap();
+        });
+
+        let manifest = TransferManifest {
+            transfer_id: "oom-test".to_string(),
+            name: "bad.bin".to_string(),
+            is_dir: false,
+            total_size: 1024,
+            chunk_size: DEFAULT_CHUNK_SIZE,
+            total_chunks: 1,
+            blake3_hex: "00".repeat(32),
+            compressed: false,
+            sender_pubkey_hex: keypair.public_hex(),
+            tcp_port: port,
+            streams: 1,
+        };
+
+        let addr = SocketAddr::new(IpAddr::V4(Ipv4Addr::LOCALHOST), port);
+        let res = receive_from_sender(addr, &manifest, &tmp, 1, false).await;
+        assert!(res.is_err());
+
+        malicious_sender.abort();
         let _ = fs::remove_dir_all(&tmp);
     }
 }

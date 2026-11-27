@@ -312,7 +312,11 @@
 
         const xhr = new XMLHttpRequest();
         const start = performance.now();
-        xhr.open("POST", "/api/upload?name=" + encodeURIComponent(file.name));
+        const sessionCode = window.location.pathname.replace(/^\/+/, "").split("/")[0] || "";
+        xhr.open(
+          "POST",
+          "/api/upload?name=" + encodeURIComponent(file.name) + "&code=" + encodeURIComponent(sessionCode)
+        );
         xhr.upload.onprogress = (ev) => {
           if (!ev.lengthComputable) return;
           const pct = (ev.loaded / ev.total) * 100;

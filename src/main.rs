@@ -190,6 +190,7 @@ async fn cmd_send(
         share_url,
         progress,
         pin,
+        failed_pins: Arc::new(std::sync::atomic::AtomicU32::new(0)),
         text_preview,
         shutdown: shutdown.clone(),
     };
@@ -257,6 +258,7 @@ async fn cmd_receive_web(output: PathBuf, http_port: u16) -> Result<()> {
     let anim_handle = theme::spawn_ghost_animator(Arc::clone(&progress));
 
     let state = server::UploadServerState {
+        transfer_id,
         output_dir: output,
         share_url,
         progress,
