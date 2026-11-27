@@ -51,6 +51,13 @@ impl EphemeralKeypair {
     }
 }
 
+/// Computes a short 64-bit (16-hex-char) BLAKE3 fingerprint of a hex-encoded public key
+/// for out-of-band MITM verification in share URLs and QR codes.
+pub fn pubkey_fingerprint(pubkey_hex: &str) -> String {
+    let hash = blake3::hash(pubkey_hex.as_bytes());
+    hash.to_hex()[..16].to_string()
+}
+
 /// Authenticated stream/chunk cipher using ChaCha20-Poly1305.
 #[derive(Clone)]
 pub struct SessionCipher {

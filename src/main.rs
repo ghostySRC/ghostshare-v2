@@ -109,7 +109,8 @@ async fn cmd_send(
     let lan_ip = local_ip_address::local_ip()
         .map(|ip| ip.to_string())
         .unwrap_or_else(|_| "127.0.0.1".to_string());
-    let share_url = format!("http://{lan_ip}:{actual_http_port}/{transfer_id}");
+    let fp = crypto::pubkey_fingerprint(&keypair.public_hex());
+    let share_url = format!("http://{lan_ip}:{actual_http_port}/{transfer_id}?fp={fp}");
 
     let manifest = prepare_manifest(
         &path,
@@ -270,7 +271,7 @@ async fn cmd_receive_web(output: PathBuf, http_port: u16) -> Result<()> {
 }
 
 async fn cmd_receive(target: String, output: PathBuf, streams: usize) -> Result<()> {
-    let (host, http_port) = parse_target(&target)?;
+    let (host, http_port, expected_fp) = parse_target(&target)?;
     theme::print_logo();
     theme::print_ghost_frame(0);
     println!();
@@ -281,6 +282,15 @@ async fn cmd_receive(target: String, output: PathBuf, streams: usize) -> Result<
     );
 
     let manifest = server::fetch_manifest_http(&host, http_port).await?;
+    if let Some(ref fp) = expected_fp {
+        let actual_fp = crypto::pubkey_fingerprint(&manifest.sender_pubkey_hex);
+        if &actual_fp != fp {
+            bail!(
+                "MITM / key mismatch: sender key fingerprint {actual_fp} does not match expected {fp}"
+            );
+        }
+        theme::print_kv("key fp", &format!("{actual_fp} (verified)"), theme::ECTO);
+    }
     theme::print_kv("payload", &manifest.name, theme::BONE);
     theme::print_kv(
         "size",
@@ -458,11 +468,18 @@ fn format_bytes(bytes: u64) -> String {
     format!("{val:.2} {}", UNITS[idx])
 }
 
-fn parse_target(target: &str) -> Result<(String, u16)> {
+fn parse_target(target: &str) -> Result<(String, u16, Option<String>)> {
     let trimmed = target
         .trim()
         .trim_start_matches("http://")
         .trim_start_matches("https://");
+    let expected_fp = trimmed
+        .split(['?', '#'])
+        .skip(1)
+        .flat_map(|q| q.split('&'))
+        .find_map(|kv| kv.strip_prefix("fp="))
+        .filter(|s| !s.is_empty())
+        .map(|s| s.to_string());
     let host_port = trimmed.split('/').next().unwrap_or(trimmed);
     let mut parts = host_port.split(':');
     let host = parts
@@ -476,5 +493,5 @@ fn parse_target(target: &str) -> Result<(String, u16)> {
     if parts.next().is_some() {
         bail!("invalid target format: {target}");
     }
-    Ok((host.to_string(), port))
+    Ok((host.to_string(), port, expected_fp))
 }
