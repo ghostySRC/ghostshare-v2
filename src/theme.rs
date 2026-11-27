@@ -35,13 +35,12 @@ pub fn init() {
             let handle = GetStdHandle(STD_OUTPUT_HANDLE);
             if handle != 0 && handle != -1 {
                 let mut mode: u32 = 0;
-                if GetConsoleMode(handle, &mut mode) != 0 {
-                    if (mode & ENABLE_VIRTUAL_TERMINAL_PROCESSING) != 0
-                        || SetConsoleMode(handle, mode | ENABLE_VIRTUAL_TERMINAL_PROCESSING) != 0
-                    {
-                        VT_ENABLED.store(true, Ordering::Relaxed);
-                        return;
-                    }
+                if GetConsoleMode(handle, &mut mode) != 0
+                    && ((mode & ENABLE_VIRTUAL_TERMINAL_PROCESSING) != 0
+                        || SetConsoleMode(handle, mode | ENABLE_VIRTUAL_TERMINAL_PROCESSING) != 0)
+                {
+                    VT_ENABLED.store(true, Ordering::Relaxed);
+                    return;
                 }
             }
         }
@@ -119,7 +118,13 @@ pub fn print_logo() {
     println!();
     if use_color() {
         for (i, line) in LOGO_LINES.iter().enumerate() {
-            let color = if i < 2 { CYAN } else if i < 4 { VIOLET } else { MIST };
+            let color = if i < 2 {
+                CYAN
+            } else if i < 4 {
+                VIOLET
+            } else {
+                MIST
+            };
             println!("  {color}{line}{RESET}");
         }
         println!("  {MIST}v{ver} · zero-cloud · {ECTO}X25519 + ChaCha20-Poly1305{RESET}");
@@ -170,7 +175,8 @@ fn fmt_eta(secs: f64) -> String {
 fn format_transfer_line(progress: &TransferProgress, transfer_start: Option<Instant>) -> String {
     let transferred = progress.bytes();
     let total = progress.total_bytes.load(Ordering::Relaxed);
-    let completed = progress.completed.load(Ordering::Acquire) || (total > 0 && transferred >= total);
+    let completed =
+        progress.completed.load(Ordering::Acquire) || (total > 0 && transferred >= total);
 
     if transferred == 0 && !completed {
         return if use_color() {
@@ -196,7 +202,11 @@ fn format_transfer_line(progress: &TransferProgress, transfer_start: Option<Inst
                 mbps
             )
         } else {
-            format!("  [✓] complete {} · {:.2} MB/s", fmt_bytes(transferred), mbps)
+            format!(
+                "  [✓] complete {} · {:.2} MB/s",
+                fmt_bytes(transferred),
+                mbps
+            )
         };
     }
 
@@ -231,7 +241,9 @@ fn format_transfer_line(progress: &TransferProgress, transfer_start: Option<Inst
 }
 
 /// Spawns a background task that animates the ghost ASCII art and live transfer stats in place.
-pub fn spawn_ghost_animator(progress: Arc<TransferProgress>) -> Option<tokio::task::JoinHandle<()>> {
+pub fn spawn_ghost_animator(
+    progress: Arc<TransferProgress>,
+) -> Option<tokio::task::JoinHandle<()>> {
     if !io::stdout().is_terminal() || !VT_ENABLED.load(Ordering::Relaxed) {
         print_ghost_frame(0);
         println!();

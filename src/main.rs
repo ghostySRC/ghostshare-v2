@@ -145,13 +145,21 @@ async fn cmd_receive(target: String, output: PathBuf, streams: usize) -> Result<
     theme::print_logo();
     theme::print_ghost_frame(0);
     println!();
-    theme::print_status("~", &format!("connecting to {host}:{http_port}..."), theme::CYAN);
+    theme::print_status(
+        "~",
+        &format!("connecting to {host}:{http_port}..."),
+        theme::CYAN,
+    );
 
     let manifest = server::fetch_manifest_http(&host, http_port).await?;
     theme::print_kv("payload", &manifest.name, theme::BONE);
     theme::print_kv(
         "size",
-        &format!("{} ({} bytes)", format_bytes(manifest.total_size), manifest.total_size),
+        &format!(
+            "{} ({} bytes)",
+            format_bytes(manifest.total_size),
+            manifest.total_size
+        ),
         theme::CYAN,
     );
     theme::print_kv("streams", &streams.to_string(), theme::VIOLET);

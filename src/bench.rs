@@ -25,7 +25,9 @@ pub async fn run_benchmark(size_mb: usize, streams: usize, compress: bool) -> Re
     println!();
     theme::print_status(
         "~",
-        &format!("generating {size_mb} MiB test payload (streams={streams}, compress={compress})..."),
+        &format!(
+            "generating {size_mb} MiB test payload (streams={streams}, compress={compress})..."
+        ),
         theme::CYAN,
     );
 
@@ -100,8 +102,16 @@ pub async fn run_benchmark(size_mb: usize, streams: usize, compress: bool) -> Re
         if compress { "zstd" } else { "none" },
         theme::MIST,
     );
-    theme::print_kv("encryption", "X25519 + ChaCha20-Poly1305 + BLAKE3", theme::ECTO);
-    theme::print_kv("elapsed", &format!("{:.3} s", elapsed.as_secs_f64()), theme::BONE);
+    theme::print_kv(
+        "encryption",
+        "X25519 + ChaCha20-Poly1305 + BLAKE3",
+        theme::ECTO,
+    );
+    theme::print_kv(
+        "elapsed",
+        &format!("{:.3} s", elapsed.as_secs_f64()),
+        theme::BONE,
+    );
     theme::print_kv(
         "throughput",
         &format!("{mb_per_sec:.2} MB/s ({gbps:.2} Gbps)"),
