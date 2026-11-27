@@ -3,114 +3,259 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>ghostshare // zero-cloud p2p</title>
+  <title>ghostshare</title>
   <style>
     :root {
-      --bg: #0a0a0a;
-      --surface: #111111;
-      --border: #242424;
-      --text: #ededed;
-      --muted: #888888;
-      --accent: #ffffff;
-      --bar-bg: #1c1c1c;
+      --bg: #101113;
+      --surface: #17191c;
+      --surface-2: #1f2227;
+      --border: #2a2d34;
+      --text: #eceef2;
+      --muted: #8a909e;
+      --accent: #eceef2;
+      --accent-fg: #101113;
+      --bar-bg: #24272e;
+      --ok: #34d399;
+      --radius: 8px;
+      --pad: 24px;
     }
+    [data-theme="light"] {
+      --bg: #f5f6f8;
+      --surface: #ffffff;
+      --surface-2: #f0f2f5;
+      --border: #e1e4ea;
+      --text: #12141a;
+      --muted: #646b78;
+      --accent: #12141a;
+      --accent-fg: #ffffff;
+      --bar-bg: #e6e9ef;
+      --ok: #059669;
+    }
+    [data-theme="oled"] {
+      --bg: #000000;
+      --surface: #0b0b0d;
+      --surface-2: #141418;
+      --border: #222228;
+      --text: #f4f4f6;
+      --muted: #848491;
+      --accent: #f4f4f6;
+      --accent-fg: #000000;
+      --bar-bg: #1c1c22;
+      --ok: #34d399;
+    }
+    [data-theme="paper"] {
+      --bg: #f3efe6;
+      --surface: #fbf9f4;
+      --surface-2: #efeae0;
+      --border: #ddd5c7;
+      --text: #1e1c18;
+      --muted: #6e675c;
+      --accent: #1e1c18;
+      --accent-fg: #fbf9f4;
+      --bar-bg: #e4ddd0;
+      --ok: #15803d;
+    }
+
     * { box-sizing: border-box; margin: 0; padding: 0; }
     body {
       background: var(--bg);
       color: var(--text);
-      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
-      font-size: 13px;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, Helvetica, Arial, sans-serif;
+      font-size: 14px;
       line-height: 1.5;
       min-height: 100vh;
       display: flex;
       align-items: center;
       justify-content: center;
-      padding: 24px;
+      padding: 20px;
+      transition: background 0.15s ease, color 0.15s ease;
     }
-    .container {
+    .mono {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+    }
+    .shell {
       width: 100%;
-      max-width: 620px;
+      max-width: 580px;
+    }
+    .shell.compact { max-width: 480px; }
+    .shell.compact .card { padding: 18px; }
+
+    .card {
       background: var(--surface);
       border: 1px solid var(--border);
-      padding: 28px;
+      border-radius: var(--radius);
+      padding: var(--pad);
     }
-    .header {
+
+    .topbar {
       display: flex;
       justify-content: space-between;
-      align-items: baseline;
+      align-items: center;
+      gap: 12px;
+      padding-bottom: 16px;
+      margin-bottom: 18px;
       border-bottom: 1px solid var(--border);
-      padding-bottom: 14px;
-      margin-bottom: 20px;
     }
     .brand {
+      display: flex;
+      align-items: baseline;
+      gap: 10px;
+    }
+    .brand-name {
       font-size: 15px;
       font-weight: 600;
-      letter-spacing: -0.02em;
-      color: var(--accent);
+      letter-spacing: -0.01em;
     }
-    .badge {
-      font-size: 11px;
+    .brand-sub {
+      font-size: 12px;
+      color: var(--muted);
+    }
+    .topbar-right {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .status {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 12px;
+      color: var(--muted);
+      padding: 3px 8px;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      background: var(--surface-2);
+    }
+    .status-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: var(--muted);
+    }
+    .status.active .status-dot { background: var(--accent); }
+    .status.done .status-dot { background: var(--ok); }
+
+    .icon-btn {
+      background: transparent;
       color: var(--muted);
       border: 1px solid var(--border);
-      padding: 2px 8px;
-    }
-    .meta-grid {
-      display: grid;
-      grid-template-columns: 110px 1fr;
-      gap: 8px 16px;
-      margin-bottom: 22px;
+      border-radius: 6px;
+      padding: 4px 9px;
       font-size: 12px;
+      font-family: inherit;
+      cursor: pointer;
     }
-    .meta-label { color: var(--muted); }
-    .meta-val {
+    .icon-btn:hover {
+      color: var(--text);
+      border-color: var(--muted);
+    }
+
+    .file-header {
+      margin-bottom: 16px;
+    }
+    .file-title-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 4px;
+    }
+    .file-name {
+      font-size: 16px;
+      font-weight: 600;
+      word-break: break-all;
+    }
+    .file-size {
+      font-size: 13px;
+      color: var(--muted);
+      white-space: nowrap;
+      font-variant-numeric: tabular-nums;
+    }
+    .tags {
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+      margin-top: 6px;
+    }
+    .tag {
+      font-size: 11px;
+      color: var(--muted);
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 4px;
+      padding: 1px 6px;
+    }
+
+    .meta {
+      display: grid;
+      grid-template-columns: 76px 1fr;
+      gap: 6px 12px;
+      padding: 12px 14px;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      font-size: 12px;
+      margin-bottom: 18px;
+    }
+    .meta-k { color: var(--muted); }
+    .meta-v {
       color: var(--text);
       word-break: break-all;
     }
-    .progress-wrap {
-      margin-bottom: 22px;
+    .copyable {
+      cursor: pointer;
     }
-    .progress-stats {
+    .copyable:hover { text-decoration: underline; }
+
+    .progress-block {
+      margin-bottom: 18px;
+    }
+    .progress-row {
       display: flex;
       justify-content: space-between;
+      align-items: baseline;
       font-size: 12px;
       color: var(--muted);
       margin-bottom: 8px;
+      font-variant-numeric: tabular-nums;
     }
-    .progress-stats strong {
-      color: var(--accent);
-      font-weight: 500;
+    .progress-row strong {
+      color: var(--text);
+      font-weight: 600;
     }
-    .bar-track {
+    .track {
       width: 100%;
       height: 6px;
       background: var(--bar-bg);
+      border-radius: 3px;
       overflow: hidden;
     }
-    .bar-fill {
+    .fill {
       height: 100%;
       width: 0%;
       background: var(--accent);
       transition: width 0.15s linear;
     }
+
     .actions {
       display: flex;
-      gap: 12px;
-      margin-bottom: 22px;
+      gap: 10px;
     }
     .btn {
       flex: 1;
       display: inline-flex;
       align-items: center;
       justify-content: center;
-      padding: 10px 16px;
-      background: var(--accent);
-      color: var(--bg);
-      text-decoration: none;
+      padding: 10px 14px;
+      border-radius: 6px;
       font-family: inherit;
-      font-size: 12px;
-      font-weight: 600;
-      border: 1px solid var(--accent);
+      font-size: 13px;
+      font-weight: 500;
+      text-decoration: none;
       cursor: pointer;
+      border: 1px solid var(--accent);
+      background: var(--accent);
+      color: var(--accent-fg);
     }
     .btn:hover { opacity: 0.9; }
     .btn-secondary {
@@ -118,19 +263,26 @@
       color: var(--text);
       border: 1px solid var(--border);
     }
-    .btn-secondary:hover { border-color: var(--muted); }
-    .qr-section {
+    .btn-secondary:hover {
+      border-color: var(--muted);
+      opacity: 1;
+    }
+
+    .qr-wrap {
       display: flex;
       align-items: center;
-      gap: 20px;
+      gap: 16px;
+      margin-top: 18px;
+      padding-top: 18px;
       border-top: 1px solid var(--border);
-      padding-top: 20px;
     }
+    .qr-wrap.hidden { display: none; }
     .qr-box {
-      width: 112px;
-      height: 112px;
+      width: 96px;
+      height: 96px;
       background: #ffffff;
-      padding: 6px;
+      padding: 5px;
+      border-radius: 6px;
       flex-shrink: 0;
     }
     .qr-box svg {
@@ -138,62 +290,241 @@
       height: 100%;
       display: block;
     }
-    .qr-info {
+    .qr-text {
       font-size: 12px;
       color: var(--muted);
     }
-    .qr-info code {
+    .qr-text code {
       display: block;
-      margin-top: 6px;
+      margin-top: 4px;
       color: var(--text);
       word-break: break-all;
+      font-size: 11px;
+    }
+
+    /* Customization drawer */
+    .custom-panel {
+      display: none;
+      margin-top: 12px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 16px;
+      font-size: 12px;
+    }
+    .custom-panel.open { display: block; }
+    .custom-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 12px;
+    }
+    .custom-field label {
+      display: block;
+      color: var(--muted);
+      margin-bottom: 5px;
+    }
+    .custom-field select,
+    .custom-field input[type="text"] {
+      width: 100%;
+      background: var(--surface-2);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 5px;
+      padding: 6px 8px;
+      font-family: inherit;
+      font-size: 12px;
+    }
+    .swatches {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .swatch {
+      width: 20px;
+      height: 20px;
+      border-radius: 4px;
+      border: 1px solid var(--border);
+      cursor: pointer;
+    }
+    .custom-checks {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-top: 12px;
+      padding-top: 12px;
+      border-top: 1px solid var(--border);
+      flex-wrap: wrap;
+    }
+    .check-label {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      color: var(--muted);
+      cursor: pointer;
+    }
+
+    @media (max-width: 520px) {
+      .card { padding: 16px; }
+      .actions { flex-direction: column; }
+      .qr-wrap { flex-direction: column; align-items: flex-start; }
+      .custom-grid { grid-template-columns: 1fr; }
     }
   </style>
 </head>
 <body>
-  <main class="container">
-    <div class="header">
-      <div class="brand">ghostshare</div>
-      <div class="badge">X25519 + ChaCha20-Poly1305</div>
-    </div>
-
-    <div class="meta-grid">
-      <div class="meta-label">payload</div>
-      <div class="meta-val" id="file-name">loading...</div>
-      <div class="meta-label">size</div>
-      <div class="meta-val" id="file-size">-</div>
-      <div class="meta-label">blake3</div>
-      <div class="meta-val" id="file-hash">-</div>
-      <div class="meta-label">session</div>
-      <div class="meta-val" id="transfer-id">-</div>
-    </div>
-
-    <div class="progress-wrap">
-      <div class="progress-stats">
-        <span><strong id="speed">0.00 MB/s</strong></span>
-        <span id="eta">ETA --</span>
-        <span id="pct">0%</span>
+  <div class="shell" id="shell">
+    <main class="card">
+      <div class="topbar">
+        <div class="brand">
+          <span class="brand-name mono" id="brand-title">ghostshare</span>
+          <span class="brand-sub">E2E P2P</span>
+        </div>
+        <div class="topbar-right">
+          <span class="status" id="status-badge">
+            <span class="status-dot"></span>
+            <span id="status-text">Ready</span>
+          </span>
+          <button class="icon-btn" id="customize-btn" type="button">Customize</button>
+        </div>
       </div>
-      <div class="bar-track">
-        <div class="bar-fill" id="bar-fill"></div>
-      </div>
-    </div>
 
-    <div class="actions">
-      <a class="btn" id="download-btn" href="/api/download">download payload</a>
-      <button class="btn btn-secondary" id="copy-cli-btn" type="button">copy cli command</button>
-    </div>
-
-    <div class="qr-section">
-      <div class="qr-box" id="qr-box"></div>
-      <div class="qr-info">
-        Scan to open dropzone on iPhone or another device on the same network.
-        <code id="share-url"></code>
+      <div class="file-header">
+        <div class="file-title-row">
+          <div class="file-name" id="file-name">Loading...</div>
+          <div class="file-size mono" id="file-size">-</div>
+        </div>
+        <div class="tags" id="payload-tags"></div>
       </div>
-    </div>
-  </main>
+
+      <div class="meta mono">
+        <div class="meta-k">session</div>
+        <div class="meta-v" id="transfer-id">-</div>
+        <div class="meta-k">cipher</div>
+        <div class="meta-v">X25519 + ChaCha20-Poly1305</div>
+        <div class="meta-k">blake3</div>
+        <div class="meta-v copyable" id="file-hash" title="Click to copy">-</div>
+      </div>
+
+      <div class="progress-block">
+        <div class="progress-row mono">
+          <span><strong id="speed">0.00 MB/s</strong> <span id="bytes-progress"></span></span>
+          <span id="eta">ETA --</span>
+          <span id="pct">0%</span>
+        </div>
+        <div class="track">
+          <div class="fill" id="bar-fill"></div>
+        </div>
+      </div>
+
+      <div class="actions">
+        <a class="btn" id="download-btn" href="/api/download">Download</a>
+        <button class="btn btn-secondary mono" id="copy-cli-btn" type="button">Copy CLI command</button>
+      </div>
+
+      <div class="qr-wrap" id="qr-wrap">
+        <div class="qr-box" id="qr-box"></div>
+        <div class="qr-text">
+          Scan with your phone camera to open this transfer on the same local network.
+          <code class="mono" id="share-url"></code>
+        </div>
+      </div>
+    </main>
+
+    <section class="custom-panel" id="custom-panel">
+      <div class="custom-grid">
+        <div class="custom-field">
+          <label for="opt-theme">Theme</label>
+          <select id="opt-theme">
+            <option value="graphite">Graphite (Default)</option>
+            <option value="light">Light</option>
+            <option value="oled">OLED Black</option>
+            <option value="paper">Paper</option>
+          </select>
+        </div>
+        <div class="custom-field">
+          <label>Accent</label>
+          <div class="swatches">
+            <button class="swatch" type="button" data-accent="default" title="Default" style="background: #8a909e;"></button>
+            <button class="swatch" type="button" data-accent="#3b82f6" title="Blue" style="background: #3b82f6;"></button>
+            <button class="swatch" type="button" data-accent="#10b981" title="Emerald" style="background: #10b981;"></button>
+            <button class="swatch" type="button" data-accent="#f59e0b" title="Amber" style="background: #f59e0b;"></button>
+            <button class="swatch" type="button" data-accent="#8b5cf6" title="Violet" style="background: #8b5cf6;"></button>
+            <input type="color" id="opt-color" value="#3b82f6" title="Custom color" />
+          </div>
+        </div>
+        <div class="custom-field">
+          <label for="opt-title">Header label</label>
+          <input type="text" id="opt-title" placeholder="ghostshare" maxlength="32" />
+        </div>
+      </div>
+      <div class="custom-checks">
+        <div>
+          <label class="check-label"><input type="checkbox" id="opt-qr" checked /> Show QR code</label>
+          &nbsp;&nbsp;
+          <label class="check-label"><input type="checkbox" id="opt-compact" /> Compact width</label>
+        </div>
+        <button class="icon-btn" id="opt-reset" type="button">Reset</button>
+      </div>
+    </section>
+  </div>
 
   <script>
+    const PREFS_KEY = "ghostshare_ui_prefs_v1";
+    const defaultPrefs = {
+      theme: "graphite",
+      accent: "default",
+      title: "ghostshare",
+      showQr: true,
+      compact: false
+    };
+
+    function loadPrefs() {
+      let prefs = { ...defaultPrefs };
+      try {
+        const saved = JSON.parse(localStorage.getItem(PREFS_KEY) || "{}");
+        prefs = { ...prefs, ...saved };
+      } catch (_) {}
+      const params = new URLSearchParams(window.location.search);
+      if (params.get("theme")) prefs.theme = params.get("theme");
+      if (params.get("accent")) prefs.accent = params.get("accent");
+      return prefs;
+    }
+
+    function applyPrefs(prefs) {
+      const root = document.documentElement;
+      if (prefs.theme === "graphite") {
+        root.removeAttribute("data-theme");
+      } else {
+        root.setAttribute("data-theme", prefs.theme);
+      }
+
+      if (prefs.accent && prefs.accent !== "default") {
+        root.style.setProperty("--accent", prefs.accent);
+        root.style.setProperty("--accent-fg", "#ffffff");
+      } else {
+        root.style.removeProperty("--accent");
+        root.style.removeProperty("--accent-fg");
+      }
+
+      document.getElementById("brand-title").textContent = prefs.title || "ghostshare";
+      document.getElementById("qr-wrap").classList.toggle("hidden", !prefs.showQr);
+      document.getElementById("shell").classList.toggle("compact", !!prefs.compact);
+
+      document.getElementById("opt-theme").value = prefs.theme;
+      document.getElementById("opt-title").value = prefs.title || "";
+      document.getElementById("opt-qr").checked = !!prefs.showQr;
+      document.getElementById("opt-compact").checked = !!prefs.compact;
+      if (prefs.accent && prefs.accent.startsWith("#")) {
+        document.getElementById("opt-color").value = prefs.accent;
+      }
+    }
+
+    function savePrefs(prefs) {
+      try { localStorage.setItem(PREFS_KEY, JSON.stringify(prefs)); } catch (_) {}
+      applyPrefs(prefs);
+    }
+
     function fmtBytes(bytes) {
       if (bytes === 0) return "0 B";
       const units = ["B", "KB", "MB", "GB", "TB"];
@@ -210,16 +541,80 @@
     }
 
     async function init() {
+      let prefs = loadPrefs();
+      applyPrefs(prefs);
+
+      document.getElementById("customize-btn").addEventListener("click", () => {
+        document.getElementById("custom-panel").classList.toggle("open");
+      });
+      document.getElementById("opt-theme").addEventListener("change", (e) => {
+        prefs.theme = e.target.value;
+        savePrefs(prefs);
+      });
+      document.querySelectorAll(".swatch").forEach((el) => {
+        el.addEventListener("click", () => {
+          prefs.accent = el.dataset.accent;
+          savePrefs(prefs);
+        });
+      });
+      document.getElementById("opt-color").addEventListener("input", (e) => {
+        prefs.accent = e.target.value;
+        savePrefs(prefs);
+      });
+      document.getElementById("opt-title").addEventListener("input", (e) => {
+        prefs.title = e.target.value.trim() || "ghostshare";
+        savePrefs(prefs);
+      });
+      document.getElementById("opt-qr").addEventListener("change", (e) => {
+        prefs.showQr = e.target.checked;
+        savePrefs(prefs);
+      });
+      document.getElementById("opt-compact").addEventListener("change", (e) => {
+        prefs.compact = e.target.checked;
+        savePrefs(prefs);
+      });
+      document.getElementById("opt-reset").addEventListener("click", () => {
+        prefs = { ...defaultPrefs };
+        savePrefs(prefs);
+      });
+
       const shareUrl = window.location.href;
       document.getElementById("share-url").textContent = shareUrl;
 
       const infoRes = await fetch("/api/info");
       const info = await infoRes.json();
 
-      document.getElementById("file-name").textContent = info.is_dir ? info.name + ".tar" + (info.compressed ? ".zst" : "") : info.name;
+      const displayName = info.is_dir
+        ? info.name + ".tar" + (info.compressed ? ".zst" : "")
+        : info.name;
+      document.getElementById("file-name").textContent = displayName;
       document.getElementById("file-size").textContent = fmtBytes(info.total_size);
       document.getElementById("file-hash").textContent = info.blake3_hex || "(streaming archive)";
       document.getElementById("transfer-id").textContent = info.transfer_id;
+
+      const tagsEl = document.getElementById("payload-tags");
+      if (info.is_dir) {
+        const t = document.createElement("span");
+        t.className = "tag";
+        t.textContent = "Directory archive";
+        tagsEl.appendChild(t);
+      }
+      if (info.compressed) {
+        const t = document.createElement("span");
+        t.className = "tag";
+        t.textContent = "zstd compressed";
+        tagsEl.appendChild(t);
+      }
+
+      if (info.blake3_hex) {
+        document.getElementById("file-hash").addEventListener("click", async () => {
+          await navigator.clipboard.writeText(info.blake3_hex);
+          const el = document.getElementById("file-hash");
+          const orig = el.textContent;
+          el.textContent = "Copied";
+          setTimeout(() => { el.textContent = orig; }, 1200);
+        });
+      }
 
       const qrRes = await fetch("/api/qr");
       document.getElementById("qr-box").innerHTML = await qrRes.text();
@@ -228,19 +623,42 @@
         const cmd = "ghostshare receive " + shareUrl;
         await navigator.clipboard.writeText(cmd);
         const btn = document.getElementById("copy-cli-btn");
-        btn.textContent = "copied";
-        setTimeout(() => { btn.textContent = "copy cli command"; }, 1500);
+        btn.textContent = "Copied";
+        setTimeout(() => { btn.textContent = "Copy CLI command"; }, 1500);
       });
 
       const proto = window.location.protocol === "https:" ? "wss:" : "ws:";
       const ws = new WebSocket(proto + "//" + window.location.host + "/ws");
       ws.onmessage = (ev) => {
         const msg = JSON.parse(ev.data);
-        const pct = msg.total_bytes > 0 ? Math.min(100, (msg.bytes_transferred / msg.total_bytes) * 100) : (msg.completed ? 100 : 0);
+        const pct = msg.total_bytes > 0
+          ? Math.min(100, (msg.bytes_transferred / msg.total_bytes) * 100)
+          : (msg.completed ? 100 : 0);
+
         document.getElementById("bar-fill").style.width = pct.toFixed(1) + "%";
         document.getElementById("pct").textContent = pct.toFixed(1) + "%";
         document.getElementById("speed").textContent = msg.mbps.toFixed(2) + " MB/s";
-        document.getElementById("eta").textContent = msg.completed ? "DONE" : fmtEta(msg.eta_secs);
+        if (msg.total_bytes > 0) {
+          const left = Math.max(0, msg.total_bytes - msg.bytes_transferred);
+          document.getElementById("bytes-progress").textContent =
+            "· " + fmtBytes(msg.bytes_transferred) + " / " + fmtBytes(msg.total_bytes) + " (" + fmtBytes(left) + " left)";
+        }
+
+        const badge = document.getElementById("status-badge");
+        const statusText = document.getElementById("status-text");
+        badge.classList.remove("active", "done");
+        if (msg.completed) {
+          badge.classList.add("done");
+          statusText.textContent = "Completed";
+          document.getElementById("eta").textContent = "Done";
+        } else if (msg.bytes_transferred > 0) {
+          badge.classList.add("active");
+          statusText.textContent = "Transferring";
+          document.getElementById("eta").textContent = fmtEta(msg.eta_secs);
+        } else {
+          statusText.textContent = "Ready";
+          document.getElementById("eta").textContent = "ETA --";
+        }
       };
     }
 

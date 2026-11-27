@@ -6,21 +6,9 @@
 
 Ultra-fast, zero-cloud, end-to-end encrypted P2P file transfer CLI and embedded web dropzone written in Rust.
 
-```text
-$ ghostshare send ./release-bundle --compress
-ghostshare v0.1.0
-payload    : release-bundle
-size       : 262144000 bytes
-encryption : X25519 + ChaCha20-Poly1305
-dropzone   : http://192.168.1.42:54120/k7m2-p9x4
-receive    : ghostshare receive http://192.168.1.42:54120/k7m2-p9x4
+![Terminal Demo](assets/terminal-demo.gif)
 
-███████████████████████████████
-██ ▄▄▄▄▄ █▀█▄█▀▄▄▀▄█▀█ ▄▄▄▄▄ ██
-██ █   █ █ ▄▀▄▀▄▀▀▄▄ █ █   █ ██
-...
-waiting for receiver (Ctrl+C to stop)...
-```
+![Web Dropzone Demo](assets/web-demo.gif)
 
 ## Benchmarks
 
@@ -43,6 +31,16 @@ See [ARCHITECTURE.md](ARCHITECTURE.md) and [SECURITY.md](SECURITY.md) for protoc
 
 ## Quickstart
 
+### Install on Windows (with Right-Click "Send to")
+
+```powershell
+git clone https://github.com/ghostysrc/ghostshare-v2.git
+cd ghostshare-v2
+.\install.ps1
+```
+
+`install.ps1` installs `ghostshare` globally via Cargo and registers a **Send to → Ghostshare** shortcut in Windows File Explorer (`shell:sendto`). You can also run `ghostshare setup` at any time (and `ghostshare send` auto-creates the shortcut on first run on Windows).
+
 ### Build from Source
 
 ```sh
@@ -53,12 +51,16 @@ cargo build --release
 
 The stripped binary is written to `target/release/ghostshare` (or `target\release\ghostshare.exe` on Windows).
 
-### Send a File or Folder
+### Send to Your Phone or Another PC
 
-```sh
-ghostshare send ./archive.iso
-ghostshare send ./project-folder --compress --streams 8
-```
+1. Make sure both devices are on the **same Wi-Fi / local network**.
+2. Right-click any file or folder in Windows Explorer → **Send to → Ghostshare**, or run:
+   ```sh
+   ghostshare send ./archive.iso
+   ghostshare send ./project-folder --compress --streams 8
+   ```
+3. Scan the terminal QR code with your phone camera (or open the `dropzone` URL in your browser) and click **Download**.
+   - Click **Customize** in the web dropzone to switch themes (`Graphite`, `Light`, `OLED`, `Paper`), pick a custom accent color, or toggle compact mode.
 
 ### Receive a Transfer
 
@@ -91,4 +93,4 @@ ghostshare bench --size-mb 250 --streams 4
 
 ## License
 
-MIT — [Love Nelson Söderman (ghostysrc)](LICENSE)
+MIT — [ghostysrc](LICENSE)

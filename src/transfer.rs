@@ -472,9 +472,9 @@ pub async fn receive_from_sender(
         let bar = ProgressBar::new(manifest.total_size);
         bar.set_style(
             ProgressStyle::with_template(
-                "{spinner:.white} [{bar:40.white/dim}] {bytes}/{total_bytes} ({bytes_per_sec}, ETA {eta})",
+                "  {spinner:.cyan} [{bar:38.cyan/magenta}] {bytes}/{total_bytes} · {bytes_per_sec} · ETA {eta}",
             )?
-            .progress_chars("█▉▊▋▌▍▎▏ "),
+            .progress_chars("█▓▒░ "),
         );
         bar.set_position(already_done_bytes.min(manifest.total_size));
         Some(bar)
@@ -679,7 +679,7 @@ async fn receive_directory(
     let pb = if show_progress {
         let bar = ProgressBar::new_spinner();
         bar.set_style(ProgressStyle::with_template(
-            "{spinner:.white} streaming directory archive ({bytes}, {bytes_per_sec})",
+            "  {spinner:.cyan} streaming spectral archive ({bytes} · {bytes_per_sec})",
         )?);
         Some(bar)
     } else {

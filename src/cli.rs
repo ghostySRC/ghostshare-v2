@@ -64,4 +64,7 @@ pub enum Commands {
         #[arg(short = 'z', long, default_value_t = false)]
         compress: bool,
     },
+
+    /// Install OS integrations (e.g. Windows Explorer 'Send to -> Ghostshare' shortcut)
+    Setup,
 }

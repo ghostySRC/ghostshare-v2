@@ -2,7 +2,7 @@
 name = "ghostshare"
 version = "0.1.0"
 edition = "2021"
-authors = ["Love Nelson Söderman <ghostysrc@users.noreply.github.com>"]
+authors = ["ghostysrc <ghostysrc@users.noreply.github.com>"]
 description = "Ultra-fast, zero-cloud, end-to-end encrypted P2P file transfer CLI and embedded web dropzone"
 license = "MIT"
 repository = "https://github.com/ghostysrc/ghostshare-v2"

@@ -1,4 +1,5 @@
 use crate::crypto::{self, EphemeralKeypair};
+use crate::theme;
 use crate::transfer::{prepare_manifest, receive_from_sender, run_sender_tcp, TransferProgress};
 use anyhow::Result;
 use std::fs::{self, File};
@@ -19,8 +20,13 @@ pub async fn run_benchmark(size_mb: usize, streams: usize, compress: bool) -> Re
     fs::create_dir_all(&dst_dir)?;
 
     let src_file = src_dir.join("bench_payload.bin");
-    println!(
-        "[bench] generating {size_mb} MiB test payload (streams={streams}, compress={compress})..."
+    theme::print_logo();
+    theme::print_ghost_frame(0);
+    println!();
+    theme::print_status(
+        "~",
+        &format!("generating {size_mb} MiB test payload (streams={streams}, compress={compress})..."),
+        theme::CYAN,
     );
 
     // Generate pseudo-random pattern fast
@@ -86,16 +92,28 @@ pub async fn run_benchmark(size_mb: usize, streams: usize, compress: bool) -> Re
         .unwrap_or((0.0, 0.0));
 
     println!();
-    println!("=== ghostshare benchmark ===");
-    println!("payload      : {size_mb} MiB");
-    println!("streams      : {streams}");
-    println!("compression  : {}", if compress { "zstd" } else { "none" });
-    println!("encryption   : X25519 + ChaCha20-Poly1305 + BLAKE3");
-    println!("elapsed      : {:.3} s", elapsed.as_secs_f64());
-    println!("throughput   : {:.2} MB/s ({:.2} Gbps)", mb_per_sec, gbps);
-    println!("peak rss     : {:.2} MiB", rss_mb);
-    println!("cpu usage    : {:.1}%", cpu_pct);
-    println!("blake3       : {} (verified)", manifest.blake3_hex);
+    theme::print_status("✓", "ghostshare benchmark complete", theme::ECTO);
+    theme::print_kv("payload", &format!("{size_mb} MiB"), theme::BONE);
+    theme::print_kv("streams", &streams.to_string(), theme::VIOLET);
+    theme::print_kv(
+        "compression",
+        if compress { "zstd" } else { "none" },
+        theme::MIST,
+    );
+    theme::print_kv("encryption", "X25519 + ChaCha20-Poly1305 + BLAKE3", theme::ECTO);
+    theme::print_kv("elapsed", &format!("{:.3} s", elapsed.as_secs_f64()), theme::BONE);
+    theme::print_kv(
+        "throughput",
+        &format!("{mb_per_sec:.2} MB/s ({gbps:.2} Gbps)"),
+        theme::CYAN,
+    );
+    theme::print_kv("peak rss", &format!("{rss_mb:.2} MiB"), theme::MIST);
+    theme::print_kv("cpu usage", &format!("{cpu_pct:.1}%"), theme::MIST);
+    theme::print_kv(
+        "blake3",
+        &format!("{} (verified)", manifest.blake3_hex),
+        theme::ECTO,
+    );
 
     server_task.abort();
     let _ = fs::remove_dir_all(&tmp);

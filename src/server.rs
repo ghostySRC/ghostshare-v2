@@ -10,6 +10,7 @@ use axum::{
     routing::get,
     Json, Router,
 };
+use futures_util::StreamExt;
 use qrcode::{render::svg, QrCode};
 use rust_embed::RustEmbed;
 use serde::Serialize;
@@ -75,6 +76,15 @@ async fn serve_qr(State(state): State<ServerState>) -> impl IntoResponse {
 }
 
 async fn serve_download(State(state): State<ServerState>) -> Response {
+    state
+        .progress
+        .bytes_transferred
+        .store(0, std::sync::atomic::Ordering::Relaxed);
+    state
+        .progress
+        .completed
+        .store(false, std::sync::atomic::Ordering::Release);
+
     if state.manifest.is_dir {
         let filename = if state.manifest.compressed {
             format!("{}.tar.zst", state.manifest.name)
@@ -143,7 +153,19 @@ async fn serve_download(State(state): State<ServerState>) -> Response {
 
     match tokio::fs::File::open(&state.source).await {
         Ok(file) => {
-            let stream = ReaderStream::with_capacity(file, 256 * 1024);
+            let progress = Arc::clone(&state.progress);
+            let total = state.manifest.total_size;
+            let stream = ReaderStream::with_capacity(file, 256 * 1024).map(move |res| {
+                if let Ok(ref bytes) = res {
+                    let prev = progress
+                        .bytes_transferred
+                        .fetch_add(bytes.len() as u64, std::sync::atomic::Ordering::Relaxed);
+                    if total > 0 && prev + bytes.len() as u64 >= total {
+                        progress.mark_done();
+                    }
+                }
+                res
+            });
             let body = Body::from_stream(stream);
             Response::builder()
                 .status(StatusCode::OK)
@@ -168,7 +190,7 @@ async fn ws_handler(ws: WebSocketUpgrade, State(state): State<ServerState>) -> i
 }
 
 async fn handle_ws(mut socket: WebSocket, state: ServerState) {
-    let start = Instant::now();
+    let mut transfer_start: Option<Instant> = None;
     let mut interval = tokio::time::interval(Duration::from_millis(150));
 
     loop {
@@ -178,10 +200,26 @@ async fn handle_ws(mut socket: WebSocket, state: ServerState) {
             .progress
             .total_bytes
             .load(std::sync::atomic::Ordering::Relaxed);
-        let elapsed = start.elapsed().as_secs_f64().max(0.001);
-        let mbps = (transferred as f64 / (1024.0 * 1024.0)) / elapsed;
+
+        if transferred == 0 {
+            transfer_start = None;
+        } else if transfer_start.is_none() {
+            transfer_start = Some(Instant::now());
+        }
+
+        let mbps = match transfer_start {
+            Some(start) if transferred > 0 => {
+                let elapsed = start.elapsed().as_secs_f64().max(0.001);
+                (transferred as f64 / (1024.0 * 1024.0)) / elapsed
+            }
+            _ => 0.0,
+        };
         let remaining = total.saturating_sub(transferred) as f64 / (1024.0 * 1024.0);
-        let eta_secs = if mbps > 0.01 { remaining / mbps } else { -1.0 };
+        let eta_secs = if mbps > 0.01 && transferred < total {
+            remaining / mbps
+        } else {
+            -1.0
+        };
 
         let payload = WsTelemetry {
             bytes_transferred: transferred,
