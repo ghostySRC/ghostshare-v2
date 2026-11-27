@@ -23,17 +23,30 @@ async fn main() -> Result<()> {
 
     match cli.command {
         Commands::Send {
-            path,
+            paths,
+            text,
             streams,
             port,
             compress,
             no_qr,
-        } => cmd_send(path, streams, port, compress, no_qr).await,
+            once,
+            pin,
+        } => cmd_send(paths, text, streams, port, compress, no_qr, once, pin).await,
         Commands::Receive {
             target,
+            web,
+            port,
             output,
             streams,
-        } => cmd_receive(target, output, streams).await,
+        } => {
+            if web {
+                cmd_receive_web(output, port).await
+            } else if let Some(target) = target {
+                cmd_receive(target, output, streams).await
+            } else {
+                bail!("provide a <TARGET> URL or pass --web to receive files from a phone/browser");
+            }
+        }
         Commands::Bench {
             size_mb,
             streams,
@@ -43,15 +56,49 @@ async fn main() -> Result<()> {
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 async fn cmd_send(
-    path: PathBuf,
+    paths: Vec<PathBuf>,
+    text: Option<String>,
     streams: usize,
     http_port: u16,
     compress: bool,
     no_qr: bool,
+    once: bool,
+    pin: Option<String>,
 ) -> Result<()> {
     let keypair = Arc::new(EphemeralKeypair::generate());
     let transfer_id = crypto::generate_transfer_code();
+
+    let mut temp_dir_to_cleanup: Option<PathBuf> = None;
+    let text_preview = text.clone();
+
+    let path = if let Some(ref snippet) = text {
+        let dir = std::env::temp_dir().join(format!("ghostshare_text_{transfer_id}"));
+        std::fs::create_dir_all(&dir)?;
+        let note_path = dir.join("note.txt");
+        std::fs::write(&note_path, snippet.as_bytes())?;
+        temp_dir_to_cleanup = Some(dir);
+        note_path
+    } else if paths.len() == 1 {
+        paths[0].clone()
+    } else {
+        let dir = std::env::temp_dir().join(format!("ghostshare_bundle_{transfer_id}"));
+        std::fs::create_dir_all(&dir)?;
+        for src in &paths {
+            let name = src
+                .file_name()
+                .ok_or_else(|| anyhow::anyhow!("invalid path: {}", src.display()))?;
+            let dst = dir.join(name);
+            if src.is_dir() {
+                copy_dir_recursive(src, &dst)?;
+            } else if std::fs::hard_link(src, &dst).is_err() {
+                std::fs::copy(src, &dst)?;
+            }
+        }
+        temp_dir_to_cleanup = Some(dir.clone());
+        dir
+    };
 
     let tcp_listener = TcpListener::bind("0.0.0.0:0").await?;
     let tcp_port = tcp_listener.local_addr()?.port();
@@ -100,6 +147,12 @@ async fn cmd_send(
         theme::print_kv("blake3", &manifest.blake3_hex, theme::MIST);
     }
     theme::print_kv("encryption", "X25519 + ChaCha20-Poly1305", theme::ECTO);
+    if pin.is_some() {
+        theme::print_kv("pin", "enabled (required on web dropzone)", theme::VIOLET);
+    }
+    if once {
+        theme::print_kv("mode", "one-shot (--once)", theme::MIST);
+    }
     theme::print_kv("dropzone", &share_url, theme::CYAN);
     theme::print_kv(
         "receive",
@@ -124,19 +177,95 @@ async fn cmd_send(
         Arc::clone(&progress),
     ));
 
+    let shutdown = if once {
+        Some(Arc::new(tokio::sync::Notify::new()))
+    } else {
+        None
+    };
+
     let state = server::ServerState {
         manifest,
         source: path,
         share_url,
         progress,
+        pin,
+        text_preview,
+        shutdown: shutdown.clone(),
     };
     let router = server::build_router(state);
 
-    axum::serve(http_listener, router).await?;
+    if let Some(notify) = shutdown {
+        axum::serve(http_listener, router)
+            .with_graceful_shutdown(async move {
+                notify.notified().await;
+                tokio::time::sleep(std::time::Duration::from_millis(250)).await;
+            })
+            .await?;
+    } else {
+        axum::serve(http_listener, router).await?;
+    }
+
     if let Some(h) = anim_handle {
         h.abort();
     }
     tcp_handle.abort();
+    if let Some(dir) = temp_dir_to_cleanup {
+        let _ = std::fs::remove_dir_all(dir);
+    }
+    Ok(())
+}
+
+fn copy_dir_recursive(src: &std::path::Path, dst: &std::path::Path) -> Result<()> {
+    std::fs::create_dir_all(dst)?;
+    for entry in std::fs::read_dir(src)? {
+        let entry = entry?;
+        let ty = entry.file_type()?;
+        let target = dst.join(entry.file_name());
+        if ty.is_dir() {
+            copy_dir_recursive(&entry.path(), &target)?;
+        } else if std::fs::hard_link(entry.path(), &target).is_err() {
+            std::fs::copy(entry.path(), &target)?;
+        }
+    }
+    Ok(())
+}
+
+async fn cmd_receive_web(output: PathBuf, http_port: u16) -> Result<()> {
+    std::fs::create_dir_all(&output)?;
+    let transfer_id = crypto::generate_transfer_code();
+    let http_listener = TcpListener::bind(("0.0.0.0", http_port)).await?;
+    let actual_port = http_listener.local_addr()?.port();
+    let lan_ip = local_ip_address::local_ip()
+        .map(|ip| ip.to_string())
+        .unwrap_or_else(|_| "127.0.0.1".to_string());
+    let share_url = format!("http://{lan_ip}:{actual_port}/{transfer_id}");
+
+    let progress = Arc::new(TransferProgress::new(0));
+
+    theme::print_logo();
+    theme::print_kv("mode", "receive (web upload dropzone)", theme::ECTO);
+    theme::print_kv("save to", &output.display().to_string(), theme::BONE);
+    theme::print_kv("dropzone", &share_url, theme::CYAN);
+
+    println!();
+    for line in server::render_terminal_qr(&share_url).lines() {
+        println!("  {line}");
+    }
+    println!();
+
+    let anim_handle = theme::spawn_ghost_animator(Arc::clone(&progress));
+
+    let state = server::UploadServerState {
+        output_dir: output,
+        share_url,
+        progress,
+    };
+    let router = server::build_upload_router(state);
+    axum::serve(http_listener, router).await?;
+
+    if let Some(h) = anim_handle {
+        h.abort();
+    }
     Ok(())
 }
 
@@ -213,7 +342,56 @@ fn cmd_setup() -> Result<()> {
             );
         }
     }
+
+    #[cfg(windows)]
+    {
+        if ensure_windows_firewall() {
+            theme::print_status(
+                "✓",
+                "Windows Firewall inbound rule ready for Private networks",
+                theme::ECTO,
+            );
+        } else {
+            theme::print_status(
+                "i",
+                "Windows Firewall rule skipped (run as Administrator if phones cannot connect)",
+                theme::MIST,
+            );
+        }
+    }
     Ok(())
+}
+
+#[cfg(windows)]
+fn ensure_windows_firewall() -> bool {
+    let Ok(exe) = std::env::current_exe() else {
+        return false;
+    };
+    let show = std::process::Command::new("netsh")
+        .args(["advfirewall", "firewall", "show", "rule", "name=ghostshare"])
+        .output();
+    if let Ok(out) = show {
+        if out.status.success() {
+            return true;
+        }
+    }
+    let prog = format!("program={}", exe.display());
+    std::process::Command::new("netsh")
+        .args([
+            "advfirewall",
+            "firewall",
+            "add",
+            "rule",
+            "name=ghostshare",
+            "dir=in",
+            "action=allow",
+            &prog,
+            "enable=yes",
+            "profile=private",
+        ])
+        .output()
+        .map(|o| o.status.success())
+        .unwrap_or(false)
 }
 
 fn ensure_windows_sendto(force: bool) -> Result<Option<PathBuf>> {

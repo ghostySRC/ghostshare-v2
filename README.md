@@ -54,18 +54,23 @@ The stripped binary is written to `target/release/ghostshare` (or `target\releas
 ### Send to Your Phone or Another PC
 
 1. Make sure both devices are on the **same Wi-Fi / local network**.
-2. Right-click any file or folder in Windows Explorer → **Send to → Ghostshare**, or run:
+2. Right-click one or more files/folders in Windows Explorer → **Send to → Ghostshare**, or run:
    ```sh
    ghostshare send ./archive.iso
-   ghostshare send ./project-folder --compress --streams 8
+   ghostshare send ./file1.png ./file2.mp4 --compress --once --pin 1234
+   ghostshare send --text "https://example.com"
    ```
 3. Scan the terminal QR code with your phone camera (or open the `dropzone` URL in your browser) and click **Download**.
    - Click **Customize** in the web dropzone to switch themes (`Graphite`, `Light`, `OLED`, `Paper`), pick a custom accent color, or toggle compact mode.
 
-### Receive a Transfer
+### Receive a Transfer (CLI or Phone → PC)
 
 ```sh
+# Receive from another ghostshare sender over parallel TCP streams
 ghostshare receive http://192.168.1.42:54120/k7m2-p9x4 --output ./downloads
+
+# Receive files FROM your phone/browser via a local web upload dropzone
+ghostshare receive --web --output ./downloads
 ```
 
 ### Run Throughput Benchmark
@@ -76,13 +81,18 @@ ghostshare bench --size-mb 250 --streams 4
 
 ## CLI Reference
 
-### `ghostshare send <PATH>`
+### `ghostshare send <PATHS...>`
+- `-t, --text <TEXT>`: Send a text snippet or URL instead of a file
 - `-s, --streams <N>`: Number of parallel transfer streams (default: `4`)
 - `-p, --port <PORT>`: HTTP dropzone port (default: `0` auto-assign)
 - `-z, --compress`: Enable fast `zstd` compression
 - `--no-qr`: Disable terminal QR code rendering
+- `--once`: Automatically exit after one completed transfer
+- `--pin <PIN>`: Require a PIN to download from the web dropzone
 
-### `ghostshare receive <TARGET>`
+### `ghostshare receive [TARGET]`
+- `--web`: Start a local web upload dropzone to receive files from a phone or browser
+- `-p, --port <PORT>`: HTTP dropzone port when using `--web` (default: `0` auto-assign)
 - `-o, --output <DIR>`: Output directory (default: `.`)
 - `-s, --streams <N>`: Number of parallel receive streams (default: `4`)
 

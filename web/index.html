@@ -408,6 +408,15 @@
         <div class="meta-v copyable" id="file-hash" title="Click to copy">-</div>
       </div>
 
+      <div id="text-box" style="display:none; margin-bottom: 16px; background: var(--surface-2); border: 1px solid var(--border); border-radius: 6px; padding: 12px;">
+        <pre class="mono" id="text-content" style="white-space: pre-wrap; word-break: break-word; font-size: 12px; margin-bottom: 10px;"></pre>
+        <button class="btn btn-secondary" id="copy-text-btn" type="button" style="width: 100%; padding: 7px 12px; font-size: 12px;">Copy text</button>
+      </div>
+
+      <div id="pin-box" style="display:none; margin-bottom: 16px;">
+        <input type="password" id="pin-input" placeholder="Enter transfer PIN" style="width: 100%; background: var(--surface-2); color: var(--text); border: 1px solid var(--border); border-radius: 6px; padding: 9px 12px; font-family: inherit; font-size: 13px;" />
+      </div>
+
       <div class="progress-block">
         <div class="progress-row mono">
           <span><strong id="speed">0.00 MB/s</strong> <span id="bytes-progress"></span></span>
@@ -615,6 +624,26 @@
           const orig = el.textContent;
           el.textContent = "Copied";
           setTimeout(() => { el.textContent = orig; }, 1200);
+        });
+      }
+
+      if (info.pin_required) {
+        document.getElementById("pin-box").style.display = "block";
+        document.getElementById("pin-input").addEventListener("input", (e) => {
+          const val = e.target.value;
+          document.getElementById("download-btn").href =
+            val ? "/api/download?pin=" + encodeURIComponent(val) : "/api/download";
+        });
+      }
+
+      if (info.text_preview) {
+        document.getElementById("text-box").style.display = "block";
+        document.getElementById("text-content").textContent = info.text_preview;
+        document.getElementById("copy-text-btn").addEventListener("click", async () => {
+          await navigator.clipboard.writeText(info.text_preview);
+          const btn = document.getElementById("copy-text-btn");
+          btn.textContent = "Copied";
+          setTimeout(() => { btn.textContent = "Copy text"; }, 1500);
         });
       }
 

@@ -1,0 +1,351 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>ghostshare // receive</title>
+  <style>
+    :root {
+      --bg: #101113;
+      --surface: #17191c;
+      --surface-2: #1f2227;
+      --border: #2a2d34;
+      --text: #eceef2;
+      --muted: #8a909e;
+      --accent: #eceef2;
+      --accent-fg: #101113;
+      --bar-bg: #24272e;
+      --ok: #34d399;
+      --radius: 8px;
+      --pad: 24px;
+    }
+    [data-theme="light"] {
+      --bg: #f5f6f8;
+      --surface: #ffffff;
+      --surface-2: #f0f2f5;
+      --border: #e1e4ea;
+      --text: #12141a;
+      --muted: #646b78;
+      --accent: #12141a;
+      --accent-fg: #ffffff;
+      --bar-bg: #e6e9ef;
+      --ok: #059669;
+    }
+    [data-theme="oled"] {
+      --bg: #000000;
+      --surface: #0b0b0d;
+      --surface-2: #141418;
+      --border: #222228;
+      --text: #f4f4f6;
+      --muted: #848491;
+      --accent: #f4f4f6;
+      --accent-fg: #000000;
+      --bar-bg: #1c1c22;
+      --ok: #34d399;
+    }
+    [data-theme="paper"] {
+      --bg: #f3efe6;
+      --surface: #fbf9f4;
+      --surface-2: #efeae0;
+      --border: #ddd5c7;
+      --text: #1e1c18;
+      --muted: #6e675c;
+      --accent: #1e1c18;
+      --accent-fg: #fbf9f4;
+      --bar-bg: #e4ddd0;
+      --ok: #15803d;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, Helvetica, Arial, sans-serif;
+      font-size: 14px;
+      line-height: 1.5;
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+    }
+    .mono {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+    }
+    .shell { width: 100%; max-width: 580px; }
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: var(--pad);
+    }
+    .topbar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      padding-bottom: 16px;
+      margin-bottom: 18px;
+      border-bottom: 1px solid var(--border);
+    }
+    .brand { display: flex; align-items: baseline; gap: 10px; }
+    .brand-name { font-size: 15px; font-weight: 600; letter-spacing: -0.01em; }
+    .brand-sub { font-size: 12px; color: var(--muted); }
+    .status {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 12px;
+      line-height: 1;
+      color: var(--muted);
+      padding: 5px 9px;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      background: var(--surface-2);
+    }
+    .status-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      flex-shrink: 0;
+      background: var(--muted);
+    }
+    .status.active .status-dot { background: var(--accent); }
+    .status.done .status-dot { background: var(--ok); }
+
+    .dropzone {
+      border: 1px dashed var(--border);
+      border-radius: 8px;
+      background: var(--surface-2);
+      padding: 30px 20px;
+      text-align: center;
+      cursor: pointer;
+      margin-bottom: 18px;
+      transition: border-color 0.15s;
+    }
+    .dropzone.dragover { border-color: var(--accent); }
+    .drop-title { font-size: 15px; font-weight: 600; margin-bottom: 4px; }
+    .drop-sub { font-size: 12px; color: var(--muted); margin-bottom: 14px; }
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      padding: 10px 16px;
+      border-radius: 6px;
+      font-family: inherit;
+      font-size: 13px;
+      font-weight: 500;
+      cursor: pointer;
+      border: 1px solid var(--accent);
+      background: var(--accent);
+      color: var(--accent-fg);
+    }
+    .btn:hover { opacity: 0.9; }
+    input[type="file"] { display: none; }
+
+    .progress-block { margin-bottom: 16px; }
+    .progress-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      font-size: 12px;
+      color: var(--muted);
+      margin-bottom: 8px;
+      font-variant-numeric: tabular-nums;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .progress-row strong { color: var(--text); font-weight: 600; }
+    .track {
+      width: 100%;
+      height: 6px;
+      background: var(--bar-bg);
+      border-radius: 3px;
+      overflow: hidden;
+    }
+    .fill {
+      height: 100%;
+      width: 0%;
+      background: var(--accent);
+      transition: width 0.1s linear;
+    }
+
+    .file-list {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      margin-top: 12px;
+    }
+    .file-item {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      padding: 8px 12px;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      font-size: 12px;
+    }
+    .file-item-name { word-break: break-all; }
+    .file-item-state { color: var(--ok); white-space: nowrap; }
+
+    @media (max-width: 520px) {
+      .card { padding: 16px; }
+    }
+  </style>
+</head>
+<body>
+  <div class="shell">
+    <main class="card">
+      <div class="topbar">
+        <div class="brand">
+          <span class="brand-name mono" id="brand-title">ghostshare</span>
+          <span class="brand-sub">Send to PC</span>
+        </div>
+        <span class="status" id="status-badge">
+          <span class="status-dot"></span>
+          <span id="status-text">Ready</span>
+        </span>
+      </div>
+
+      <label class="dropzone" id="dropzone" for="file-input">
+        <div class="drop-title">Select files to send to PC</div>
+        <div class="drop-sub">Tap to pick photos, videos, or documents over local Wi-Fi</div>
+        <span class="btn">Choose Files</span>
+        <input type="file" id="file-input" multiple />
+      </label>
+
+      <div class="progress-block">
+        <div class="progress-row mono">
+          <span><strong id="speed">0.00 MB/s</strong> <span id="bytes-progress"></span></span>
+          <span id="eta">ETA --</span>
+          <span id="pct">0%</span>
+        </div>
+        <div class="track">
+          <div class="fill" id="bar-fill"></div>
+        </div>
+      </div>
+
+      <div class="file-list mono" id="file-list"></div>
+    </main>
+  </div>
+
+  <script>
+    (function applyStoredTheme() {
+      try {
+        const prefs = JSON.parse(localStorage.getItem("ghostshare_ui_prefs_v1") || "{}");
+        const root = document.documentElement;
+        if (prefs.theme && prefs.theme !== "graphite") root.setAttribute("data-theme", prefs.theme);
+        if (prefs.accent && prefs.accent !== "default") {
+          root.style.setProperty("--accent", prefs.accent);
+          root.style.setProperty("--accent-fg", "#ffffff");
+        }
+        if (prefs.title) document.getElementById("brand-title").textContent = prefs.title;
+      } catch (_) {}
+    })();
+
+    function fmtBytes(bytes) {
+      if (bytes === 0) return "0 B";
+      const units = ["B", "KB", "MB", "GB", "TB"];
+      const i = Math.floor(Math.log(bytes) / Math.log(1024));
+      return (bytes / Math.pow(1024, i)).toFixed(2) + " " + units[i];
+    }
+
+    function fmtEta(secs) {
+      if (!isFinite(secs) || secs < 0) return "ETA --";
+      if (secs < 60) return "ETA " + Math.ceil(secs) + "s";
+      const m = Math.floor(secs / 60);
+      const s = Math.ceil(secs % 60);
+      return "ETA " + m + "m " + s + "s";
+    }
+
+    const dropzone = document.getElementById("dropzone");
+    const fileInput = document.getElementById("file-input");
+    const fileList = document.getElementById("file-list");
+    const badge = document.getElementById("status-badge");
+    const statusText = document.getElementById("status-text");
+
+    dropzone.addEventListener("dragover", (e) => {
+      e.preventDefault();
+      dropzone.classList.add("dragover");
+    });
+    dropzone.addEventListener("dragleave", () => dropzone.classList.remove("dragover"));
+    dropzone.addEventListener("drop", (e) => {
+      e.preventDefault();
+      dropzone.classList.remove("dragover");
+      if (e.dataTransfer.files.length) uploadFiles(e.dataTransfer.files);
+    });
+    fileInput.addEventListener("change", () => {
+      if (fileInput.files.length) uploadFiles(fileInput.files);
+      fileInput.value = "";
+    });
+
+    async function uploadFiles(files) {
+      const list = Array.from(files);
+      for (const file of list) {
+        await uploadSingle(file);
+      }
+      badge.classList.remove("active");
+      badge.classList.add("done");
+      statusText.textContent = "Completed";
+      document.getElementById("eta").textContent = "Done";
+    }
+
+    function uploadSingle(file) {
+      return new Promise((resolve, reject) => {
+        const row = document.createElement("div");
+        row.className = "file-item";
+        const nameEl = document.createElement("span");
+        nameEl.className = "file-item-name";
+        nameEl.textContent = file.name + " (" + fmtBytes(file.size) + ")";
+        const stateEl = document.createElement("span");
+        stateEl.className = "file-item-state";
+        stateEl.textContent = "Uploading...";
+        row.appendChild(nameEl);
+        row.appendChild(stateEl);
+        fileList.prepend(row);
+
+        badge.classList.remove("done");
+        badge.classList.add("active");
+        statusText.textContent = "Receiving";
+
+        const xhr = new XMLHttpRequest();
+        const start = performance.now();
+        xhr.open("POST", "/api/upload?name=" + encodeURIComponent(file.name));
+        xhr.upload.onprogress = (ev) => {
+          if (!ev.lengthComputable) return;
+          const pct = (ev.loaded / ev.total) * 100;
+          const elapsed = Math.max(0.001, (performance.now() - start) / 1000);
+          const mbps = (ev.loaded / (1024 * 1024)) / elapsed;
+          const left = Math.max(0, ev.total - ev.loaded);
+          const eta = mbps > 0.01 ? (left / (1024 * 1024)) / mbps : -1;
+
+          document.getElementById("bar-fill").style.width = pct.toFixed(1) + "%";
+          document.getElementById("pct").textContent = pct.toFixed(1) + "%";
+          document.getElementById("speed").textContent = mbps.toFixed(2) + " MB/s";
+          document.getElementById("bytes-progress").textContent =
+            "· " + fmtBytes(ev.loaded) + " / " + fmtBytes(ev.total) + " (" + fmtBytes(left) + " left)";
+          document.getElementById("eta").textContent = fmtEta(eta);
+        };
+        xhr.onload = () => {
+          if (xhr.status >= 200 && xhr.status < 300) {
+            stateEl.textContent = "Saved";
+            document.getElementById("bar-fill").style.width = "100%";
+            document.getElementById("pct").textContent = "100.0%";
+            resolve();
+          } else {
+            stateEl.textContent = "Failed";
+            reject(new Error(xhr.statusText));
+          }
+        };
+        xhr.onerror = () => {
+          stateEl.textContent = "Error";
+          reject(new Error("network error"));
+        };
+        xhr.send(file);
+      });
+    }
+  </script>
+</body>
+</html>

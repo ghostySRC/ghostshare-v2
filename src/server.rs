@@ -7,17 +7,17 @@ use axum::{
     },
     http::{header, StatusCode},
     response::{Html, IntoResponse, Response},
-    routing::get,
+    routing::{get, post},
     Json, Router,
 };
 use futures_util::StreamExt;
 use qrcode::{render::svg, QrCode};
 use rust_embed::RustEmbed;
-use serde::Serialize;
-use std::path::PathBuf;
+use serde::{Deserialize, Serialize};
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
-use tokio::io::AsyncReadExt;
+use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio_util::io::ReaderStream;
 
 #[derive(RustEmbed)]
@@ -30,6 +30,34 @@ pub struct ServerState {
     pub source: PathBuf,
     pub share_url: String,
     pub progress: Arc<TransferProgress>,
+    pub pin: Option<String>,
+    pub text_preview: Option<String>,
+    pub shutdown: Option<Arc<tokio::sync::Notify>>,
+}
+
+#[derive(Serialize)]
+struct InfoResponse {
+    #[serde(flatten)]
+    manifest: TransferManifest,
+    pin_required: bool,
+    text_preview: Option<String>,
+}
+
+#[derive(Deserialize)]
+pub struct PinQuery {
+    pub pin: Option<String>,
+}
+
+#[derive(Clone)]
+pub struct UploadServerState {
+    pub output_dir: PathBuf,
+    pub share_url: String,
+    pub progress: Arc<TransferProgress>,
+}
+
+#[derive(Deserialize)]
+pub struct UploadQuery {
+    pub name: Option<String>,
 }
 
 #[derive(Serialize)]
@@ -53,6 +81,142 @@ pub fn build_router(state: ServerState) -> Router {
         .with_state(state)
 }
 
+/// Builds the Axum HTTP router for the Phone-to-PC web upload dropzone.
+pub fn build_upload_router(state: UploadServerState) -> Router {
+    Router::new()
+        .route("/", get(serve_upload_index))
+        .route("/:code", get(serve_upload_index))
+        .route("/api/qr", get(serve_upload_qr))
+        .route("/api/upload", post(handle_upload))
+        .with_state(state)
+}
+
+async fn serve_upload_index() -> impl IntoResponse {
+    match WebAssets::get("upload.html") {
+        Some(content) => {
+            let html = String::from_utf8_lossy(content.data.as_ref()).to_string();
+            Html(html).into_response()
+        }
+        None => (StatusCode::NOT_FOUND, "embedded web/upload.html missing").into_response(),
+    }
+}
+
+async fn serve_upload_qr(State(state): State<UploadServerState>) -> impl IntoResponse {
+    let svg_str = render_svg_qr(&state.share_url);
+    (
+        [(header::CONTENT_TYPE, "image/svg+xml; charset=utf-8")],
+        svg_str,
+    )
+}
+
+fn sanitize_upload_name(raw: Option<&str>) -> String {
+    let candidate = raw
+        .and_then(|s| Path::new(s).file_name())
+        .and_then(|n| n.to_str())
+        .unwrap_or("upload.bin")
+        .trim();
+    if candidate.is_empty() || candidate == "." || candidate == ".." {
+        "upload.bin".to_string()
+    } else {
+        candidate.to_string()
+    }
+}
+
+fn unique_dest_path(dir: &Path, filename: &str) -> PathBuf {
+    let base = dir.join(filename);
+    if !base.exists() {
+        return base;
+    }
+    let path = Path::new(filename);
+    let stem = path
+        .file_stem()
+        .and_then(|s| s.to_str())
+        .unwrap_or("upload");
+    let ext = path.extension().and_then(|e| e.to_str());
+    for idx in 1..10_000 {
+        let next_name = match ext {
+            Some(e) => format!("{stem}-{idx}.{e}"),
+            None => format!("{stem}-{idx}"),
+        };
+        let candidate = dir.join(next_name);
+        if !candidate.exists() {
+            return candidate;
+        }
+    }
+    dir.join(format!("{stem}-{}", rand::random::<u32>()))
+}
+
+async fn handle_upload(
+    State(state): State<UploadServerState>,
+    axum::extract::Query(query): axum::extract::Query<UploadQuery>,
+    headers: axum::http::HeaderMap,
+    body: Body,
+) -> impl IntoResponse {
+    let filename = sanitize_upload_name(query.name.as_deref());
+    if let Err(e) = tokio::fs::create_dir_all(&state.output_dir).await {
+        return (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            format!("failed to create output directory: {e}"),
+        )
+            .into_response();
+    }
+
+    let content_len = headers
+        .get(header::CONTENT_LENGTH)
+        .and_then(|v| v.to_str().ok())
+        .and_then(|s| s.parse::<u64>().ok())
+        .unwrap_or(0);
+
+    state
+        .progress
+        .bytes_transferred
+        .store(0, std::sync::atomic::Ordering::Relaxed);
+    state
+        .progress
+        .total_bytes
+        .store(content_len, std::sync::atomic::Ordering::Relaxed);
+    state
+        .progress
+        .completed
+        .store(false, std::sync::atomic::Ordering::Release);
+
+    let dest = unique_dest_path(&state.output_dir, &filename);
+    let mut file = match tokio::fs::File::create(&dest).await {
+        Ok(f) => f,
+        Err(e) => {
+            return (
+                StatusCode::INTERNAL_SERVER_ERROR,
+                format!("failed to create file: {e}"),
+            )
+                .into_response();
+        }
+    };
+
+    let mut stream = body.into_data_stream();
+    while let Some(chunk) = stream.next().await {
+        match chunk {
+            Ok(bytes) => {
+                if let Err(e) = file.write_all(&bytes).await {
+                    return (
+                        StatusCode::INTERNAL_SERVER_ERROR,
+                        format!("write error: {e}"),
+                    )
+                        .into_response();
+                }
+                state.progress.add_bytes(bytes.len() as u64);
+            }
+            Err(e) => {
+                return (StatusCode::BAD_REQUEST, format!("upload stream error: {e}"))
+                    .into_response();
+            }
+        }
+    }
+    let _ = file.flush().await;
+    state.progress.mark_done();
+
+    (StatusCode::OK, format!("saved to {}", dest.display())).into_response()
+}
+
 async fn serve_index() -> impl IntoResponse {
     match WebAssets::get("index.html") {
         Some(content) => {
@@ -63,8 +227,17 @@ async fn serve_index() -> impl IntoResponse {
     }
 }
 
-async fn serve_info(State(state): State<ServerState>) -> Json<TransferManifest> {
-    Json(state.manifest)
+async fn serve_info(State(state): State<ServerState>) -> Json<InfoResponse> {
+    let text_preview = if state.pin.is_some() {
+        None
+    } else {
+        state.text_preview.clone()
+    };
+    Json(InfoResponse {
+        manifest: state.manifest,
+        pin_required: state.pin.is_some(),
+        text_preview,
+    })
 }
 
 async fn serve_qr(State(state): State<ServerState>) -> impl IntoResponse {
@@ -75,7 +248,16 @@ async fn serve_qr(State(state): State<ServerState>) -> impl IntoResponse {
     )
 }
 
-async fn serve_download(State(state): State<ServerState>) -> Response {
+async fn serve_download(
+    State(state): State<ServerState>,
+    axum::extract::Query(query): axum::extract::Query<PinQuery>,
+) -> Response {
+    if let Some(ref expected) = state.pin {
+        if query.pin.as_deref() != Some(expected.as_str()) {
+            return (StatusCode::UNAUTHORIZED, "invalid or missing PIN").into_response();
+        }
+    }
+
     state
         .progress
         .bytes_transferred
@@ -94,6 +276,7 @@ async fn serve_download(State(state): State<ServerState>) -> Response {
         let source = state.source.clone();
         let compressed = state.manifest.compressed;
         let progress = Arc::clone(&state.progress);
+        let shutdown = state.shutdown.clone();
 
         let (tx, rx) = tokio::sync::mpsc::channel::<Result<Vec<u8>, std::io::Error>>(16);
         std::thread::spawn(move || {
@@ -131,6 +314,9 @@ async fn serve_download(State(state): State<ServerState>) -> Response {
                     tar_b.finish()?;
                 }
                 progress.mark_done();
+                if let Some(ref notify) = shutdown {
+                    notify.notify_one();
+                }
                 Ok(())
             })();
             if let Err(e) = res {
@@ -155,6 +341,7 @@ async fn serve_download(State(state): State<ServerState>) -> Response {
         Ok(file) => {
             let progress = Arc::clone(&state.progress);
             let total = state.manifest.total_size;
+            let shutdown = state.shutdown.clone();
             let stream = ReaderStream::with_capacity(file, 256 * 1024).map(move |res| {
                 if let Ok(ref bytes) = res {
                     let prev = progress
@@ -162,6 +349,9 @@ async fn serve_download(State(state): State<ServerState>) -> Response {
                         .fetch_add(bytes.len() as u64, std::sync::atomic::Ordering::Relaxed);
                     if total > 0 && prev + bytes.len() as u64 >= total {
                         progress.mark_done();
+                        if let Some(ref notify) = shutdown {
+                            notify.notify_one();
+                        }
                     }
                 }
                 res
