@@ -234,7 +234,78 @@ fn copy_dir_recursive(src: &std::path::Path, dst: &std::path::Path) -> Result<()
     Ok(())
 }
 
+#[cfg(windows)]
+fn windows_downloads_dir() -> Option<PathBuf> {
+    use std::ffi::OsString;
+    use std::os::windows::ffi::OsStringExt;
+
+    #[repr(C)]
+    struct Guid {
+        data1: u32,
+        data2: u16,
+        data3: u16,
+        data4: [u8; 8],
+    }
+
+    // FOLDERID_Downloads: {374DE290-123F-4565-9164-39C4925E467B}
+    const FOLDERID_DOWNLOADS: Guid = Guid {
+        data1: 0x374DE290,
+        data2: 0x123F,
+        data3: 0x4565,
+        data4: [0x91, 0x64, 0x39, 0xC4, 0x92, 0x5E, 0x46, 0x7B],
+    };
+
+    #[link(name = "shell32")]
+    extern "system" {
+        fn SHGetKnownFolderPath(
+            rfid: *const Guid,
+            dw_flags: u32,
+            h_token: *mut core::ffi::c_void,
+            ppsz_path: *mut *mut u16,
+        ) -> i32;
+    }
+
+    #[link(name = "ole32")]
+    extern "system" {
+        fn CoTaskMemFree(pv: *mut core::ffi::c_void);
+    }
+
+    let mut ptr: *mut u16 = std::ptr::null_mut();
+    let hr = unsafe {
+        SHGetKnownFolderPath(&FOLDERID_DOWNLOADS, 0, std::ptr::null_mut(), &mut ptr)
+    };
+    if hr != 0 || ptr.is_null() {
+        if !ptr.is_null() {
+            unsafe { CoTaskMemFree(ptr.cast()) };
+        }
+        return None;
+    }
+    let len = unsafe {
+        let mut n = 0;
+        while *ptr.add(n) != 0 {
+            n += 1;
+        }
+        n
+    };
+    let slice = unsafe { std::slice::from_raw_parts(ptr, len) };
+    let path = PathBuf::from(OsString::from_wide(slice));
+    unsafe { CoTaskMemFree(ptr.cast()) };
+    path.is_dir().then_some(path)
+}
+
 fn default_web_output_dir() -> PathBuf {
+    #[cfg(windows)]
+    if let Some(dir) = windows_downloads_dir() {
+        return dir;
+    }
+
+    if let Some(dir) = std::env::var_os("XDG_DOWNLOAD_DIR") {
+        let p = PathBuf::from(dir);
+        if p.is_dir() {
+            return p;
+        }
+    }
+
     let home = std::env::var_os("USERPROFILE").or_else(|| std::env::var_os("HOME"));
     if let Some(home) = home {
         let downloads = PathBuf::from(home).join("Downloads");
