@@ -40,9 +40,11 @@ async fn main() -> Result<()> {
             streams,
         } => {
             if web {
-                cmd_receive_web(output, port).await
+                let out = output.unwrap_or_else(default_web_output_dir);
+                cmd_receive_web(out, port).await
             } else if let Some(target) = target {
-                cmd_receive(target, output, streams).await
+                let out = output.unwrap_or_else(|| PathBuf::from("."));
+                cmd_receive(target, out, streams).await
             } else {
                 bail!("provide a <TARGET> URL or pass --web to receive files from a phone/browser");
             }
@@ -232,6 +234,23 @@ fn copy_dir_recursive(src: &std::path::Path, dst: &std::path::Path) -> Result<()
     Ok(())
 }
 
+fn default_web_output_dir() -> PathBuf {
+    let home = std::env::var_os("USERPROFILE").or_else(|| std::env::var_os("HOME"));
+    if let Some(home) = home {
+        let downloads = PathBuf::from(home).join("Downloads");
+        if downloads.is_dir() {
+            return downloads;
+        }
+    }
+    PathBuf::from(".")
+}
+
+fn display_clean_path(path: &std::path::Path) -> String {
+    let resolved = std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
+    let s = resolved.display().to_string();
+    s.strip_prefix(r"\\?\").unwrap_or(&s).to_string()
+}
+
 async fn cmd_receive_web(output: PathBuf, http_port: u16) -> Result<()> {
     std::fs::create_dir_all(&output)?;
     let transfer_id = crypto::generate_transfer_code();
@@ -246,7 +265,7 @@ async fn cmd_receive_web(output: PathBuf, http_port: u16) -> Result<()> {
 
     theme::print_logo();
     theme::print_kv("mode", "receive (web upload dropzone)", theme::ECTO);
-    theme::print_kv("save to", &output.display().to_string(), theme::BONE);
+    theme::print_kv("save to", &display_clean_path(&output), theme::BONE);
     theme::print_kv("dropzone", &share_url, theme::CYAN);
 
     println!();

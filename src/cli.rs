@@ -62,9 +62,9 @@ pub enum Commands {
         #[arg(short, long, default_value_t = 0)]
         port: u16,
 
-        /// Output directory
-        #[arg(short, long, default_value = ".")]
-        output: PathBuf,
+        /// Output directory (defaults to Downloads for --web, '.' otherwise)
+        #[arg(short, long)]
+        output: Option<PathBuf>,
 
         /// Number of parallel receive streams
         #[arg(short, long, default_value_t = 4)]
