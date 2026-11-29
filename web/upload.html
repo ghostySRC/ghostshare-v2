@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <title>ghostshare // receive</title>
   <style>
     :root {
@@ -16,7 +16,8 @@
       --accent-fg: #101113;
       --bar-bg: #24272e;
       --ok: #34d399;
-      --radius: 8px;
+      --err: #f87171;
+      --radius: 10px;
       --pad: 24px;
     }
     [data-theme="light"] {
@@ -30,6 +31,7 @@
       --accent-fg: #ffffff;
       --bar-bg: #e6e9ef;
       --ok: #059669;
+      --err: #dc2626;
     }
     [data-theme="oled"] {
       --bg: #000000;
@@ -42,6 +44,7 @@
       --accent-fg: #000000;
       --bar-bg: #1c1c22;
       --ok: #34d399;
+      --err: #f87171;
     }
     [data-theme="paper"] {
       --bg: #f3efe6;
@@ -54,9 +57,11 @@
       --accent-fg: #fbf9f4;
       --bar-bg: #e4ddd0;
       --ok: #15803d;
+      --err: #b91c1c;
     }
 
     * { box-sizing: border-box; margin: 0; padding: 0; }
+    html { -webkit-text-size-adjust: 100%; }
     body {
       background: var(--bg);
       color: var(--text);
@@ -64,10 +69,14 @@
       font-size: 14px;
       line-height: 1.5;
       min-height: 100vh;
+      min-height: 100dvh;
       display: flex;
       align-items: center;
       justify-content: center;
       padding: 20px;
+      padding-top: max(20px, env(safe-area-inset-top));
+      padding-bottom: max(20px, env(safe-area-inset-bottom));
+      -webkit-tap-highlight-color: transparent;
     }
     .mono {
       font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
@@ -112,33 +121,41 @@
     }
     .status.active .status-dot { background: var(--accent); }
     .status.done .status-dot { background: var(--ok); }
+    .status.error .status-dot { background: var(--err); }
 
     .dropzone {
+      display: block;
+      width: 100%;
       border: 1px dashed var(--border);
-      border-radius: 8px;
+      border-radius: 10px;
       background: var(--surface-2);
       padding: 30px 20px;
       text-align: center;
       cursor: pointer;
       margin-bottom: 18px;
-      transition: border-color 0.15s;
+      transition: border-color 0.15s, background 0.15s;
+      touch-action: manipulation;
+      user-select: none;
     }
     .dropzone.dragover { border-color: var(--accent); }
+    .dropzone:active { opacity: 0.92; }
     .drop-title { font-size: 15px; font-weight: 600; margin-bottom: 4px; }
-    .drop-sub { font-size: 12px; color: var(--muted); margin-bottom: 14px; }
+    .drop-sub { font-size: 12px; color: var(--muted); margin-bottom: 16px; }
     .btn {
       display: inline-flex;
       align-items: center;
       justify-content: center;
-      padding: 10px 16px;
-      border-radius: 6px;
+      min-height: 44px;
+      padding: 11px 18px;
+      border-radius: 8px;
       font-family: inherit;
-      font-size: 13px;
+      font-size: 14px;
       font-weight: 500;
       cursor: pointer;
       border: 1px solid var(--accent);
       background: var(--accent);
       color: var(--accent-fg);
+      touch-action: manipulation;
     }
     .btn:hover { opacity: 0.9; }
     input[type="file"] { display: none; }
@@ -180,18 +197,33 @@
       display: flex;
       justify-content: space-between;
       align-items: center;
-      gap: 10px;
-      padding: 8px 12px;
+      gap: 12px;
+      padding: 10px 12px;
       background: var(--surface-2);
       border: 1px solid var(--border);
-      border-radius: 6px;
+      border-radius: 8px;
       font-size: 12px;
     }
-    .file-item-name { word-break: break-all; }
-    .file-item-state { color: var(--ok); white-space: nowrap; }
+    .file-item-name { word-break: break-word; overflow-wrap: anywhere; }
+    .file-item-state { color: var(--ok); white-space: nowrap; flex-shrink: 0; font-weight: 600; }
+    .file-item-state.pending { color: var(--muted); }
+    .file-item-state.error { color: var(--err); }
 
     @media (max-width: 520px) {
-      .card { padding: 16px; }
+      body {
+        align-items: flex-start;
+        padding: max(14px, env(safe-area-inset-top)) 12px max(24px, env(safe-area-inset-bottom));
+      }
+      .card { padding: 16px; border-radius: 12px; }
+      .topbar { padding-bottom: 12px; margin-bottom: 14px; }
+      .brand { flex-wrap: wrap; gap: 6px; }
+      .dropzone { padding: 26px 16px; margin-bottom: 16px; }
+      .drop-title { font-size: 16px; }
+      .drop-sub { font-size: 13px; margin-bottom: 16px; }
+      .btn { width: 100%; min-height: 48px; font-size: 15px; }
+      .progress-row { gap: 4px 10px; }
+      .progress-row > span:first-child { flex: 1 1 100%; }
+      .file-item { padding: 10px 12px; font-size: 13px; }
     }
   </style>
 </head>
@@ -283,13 +315,24 @@
 
     async function uploadFiles(files) {
       const list = Array.from(files);
+      let hadError = false;
       for (const file of list) {
-        await uploadSingle(file);
+        try {
+          await uploadSingle(file);
+        } catch (_) {
+          hadError = true;
+        }
       }
-      badge.classList.remove("active");
-      badge.classList.add("done");
-      statusText.textContent = "Completed";
-      document.getElementById("eta").textContent = "Done";
+      badge.classList.remove("active", "done", "error");
+      if (hadError) {
+        badge.classList.add("error");
+        statusText.textContent = "Failed";
+        document.getElementById("eta").textContent = "Error";
+      } else {
+        badge.classList.add("done");
+        statusText.textContent = "Completed";
+        document.getElementById("eta").textContent = "Done";
+      }
     }
 
     function uploadSingle(file) {
@@ -300,13 +343,13 @@
         nameEl.className = "file-item-name";
         nameEl.textContent = file.name + " (" + fmtBytes(file.size) + ")";
         const stateEl = document.createElement("span");
-        stateEl.className = "file-item-state";
+        stateEl.className = "file-item-state pending";
         stateEl.textContent = "Uploading...";
         row.appendChild(nameEl);
         row.appendChild(stateEl);
         fileList.prepend(row);
 
-        badge.classList.remove("done");
+        badge.classList.remove("done", "error");
         badge.classList.add("active");
         statusText.textContent = "Receiving";
 
@@ -334,16 +377,19 @@
         };
         xhr.onload = () => {
           if (xhr.status >= 200 && xhr.status < 300) {
+            stateEl.className = "file-item-state";
             stateEl.textContent = "Saved";
             document.getElementById("bar-fill").style.width = "100%";
             document.getElementById("pct").textContent = "100.0%";
             resolve();
           } else {
+            stateEl.className = "file-item-state error";
             stateEl.textContent = "Failed";
             reject(new Error(xhr.statusText));
           }
         };
         xhr.onerror = () => {
+          stateEl.className = "file-item-state error";
           stateEl.textContent = "Error";
           reject(new Error("network error"));
         };

@@ -4,7 +4,7 @@
 [![Release](https://img.shields.io/github/v/release/ghostysrc/ghostshare-v2?color=0a0a0a)](https://github.com/ghostysrc/ghostshare-v2/releases)
 [![License: MIT](https://img.shields.io/badge/license-MIT-0a0a0a.svg)](LICENSE)
 
-Ultra-fast, zero-cloud, end-to-end encrypted P2P file transfer CLI and embedded web dropzone written in Rust.
+Ultra-fast, zero-cloud, end-to-end encrypted P2P file transfer CLI and embedded web dropzone written in Rust. **No app needed on the receiving device — just scan the QR code.**
 
 ![Terminal Demo](assets/terminal-demo.gif)
 
@@ -19,6 +19,16 @@ Measured on Windows 11 (`x86_64`) loopback with `ghostshare bench --size-mb 250 
 | `ghostshare bench` | 250 MiB | 4 | none | **368.06 MB/s** (3.09 Gbps) | 16.32 MiB | BLAKE3 verified |
 | `send` + `receive` (E2E) | 250 MiB | 4 | none | **348.57 MB/s** | — | BLAKE3 + SHA-256 verified |
 
+## Why Ghostshare?
+
+| Feature | `ghostshare-v2` | `LocalSend` | `croc` | `magic-wormhole` |
+| :--- | :--- | :--- | :--- | :--- |
+| **Receiver needs an app?** | **No** (embedded web dropzone) | Yes | Yes | Yes |
+| **LAN Throughput** | **~350 MB/s** (parallel TCP) | Fast (HTTP/HTTPS) | Moderate | Moderate |
+| **E2E Encryption** | X25519 + ChaCha20-Poly1305 | TLS | PAKE + AES | PAKE + NaCl |
+| **Windows "Send to" Menu** | **Built-in** | No | No | No |
+| **Phone ↔ PC via Browser** | **Yes** (download & upload) | App required | No | No |
+
 ## Architecture Overview
 
 - **Zero-Cloud Data Plane**: Transfers run directly peer-to-peer over parallel TCP streams (`--streams 4` default) with `1 MiB` chunk framing.
@@ -30,6 +40,10 @@ Measured on Windows 11 (`x86_64`) loopback with `ghostshare bench --size-mb 250 
 See [ARCHITECTURE.md](ARCHITECTURE.md) and [SECURITY.md](SECURITY.md) for protocol and threat-model details.
 
 ## Quickstart
+
+### Download Prebuilt Binary
+
+Grab the latest release binary for Windows, macOS, or Linux from [GitHub Releases](https://github.com/ghostysrc/ghostshare-v2/releases) and add it to your `PATH`.
 
 ### Install on Windows (with Right-Click "Send to")
 

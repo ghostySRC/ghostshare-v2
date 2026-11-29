@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <title>ghostshare</title>
   <style>
     :root {
@@ -57,6 +57,7 @@
     }
 
     * { box-sizing: border-box; margin: 0; padding: 0; }
+    html { -webkit-text-size-adjust: 100%; }
     body {
       background: var(--bg);
       color: var(--text);
@@ -64,10 +65,14 @@
       font-size: 14px;
       line-height: 1.5;
       min-height: 100vh;
+      min-height: 100dvh;
       display: flex;
       align-items: center;
       justify-content: center;
       padding: 20px;
+      padding-top: max(20px, env(safe-area-inset-top));
+      padding-bottom: max(20px, env(safe-area-inset-bottom));
+      -webkit-tap-highlight-color: transparent;
       transition: background 0.15s ease, color 0.15s ease;
     }
     .mono {
@@ -367,10 +372,25 @@
     }
 
     @media (max-width: 520px) {
-      .card { padding: 16px; }
+      body {
+        align-items: flex-start;
+        padding: max(14px, env(safe-area-inset-top)) 12px max(24px, env(safe-area-inset-bottom));
+      }
+      .card { padding: 16px; border-radius: 12px; }
+      .topbar { flex-wrap: wrap; gap: 8px; padding-bottom: 12px; margin-bottom: 14px; }
+      .icon-btn { min-height: 36px; padding: 6px 12px; touch-action: manipulation; }
+      .file-title-row { flex-wrap: wrap; gap: 4px 10px; }
+      .file-name { word-break: break-word; overflow-wrap: anywhere; }
+      .meta { grid-template-columns: 68px 1fr; padding: 10px 12px; }
+      .progress-row { flex-wrap: wrap; gap: 4px 10px; }
       .actions { flex-direction: column; }
+      .btn { min-height: 46px; font-size: 14px; border-radius: 8px; touch-action: manipulation; }
       .qr-wrap { flex-direction: column; align-items: flex-start; }
       .custom-grid { grid-template-columns: 1fr; }
+      .custom-field select,
+      .custom-field input[type="text"] { font-size: 16px; min-height: 40px; }
+      .swatch { width: 28px; height: 28px; }
+      .check-label { min-height: 36px; }
     }
   </style>
 </head>
